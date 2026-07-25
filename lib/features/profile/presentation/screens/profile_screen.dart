@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../features/authentication/presentation/providers/auth_provider.dart';
+import '../../../courses/presentation/providers/course_provider.dart';
+import 'learning_history_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -12,6 +14,12 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
+    
+    final enrollmentsAsync = ref.watch(userEnrollmentsStreamProvider);
+    final completedAsync = ref.watch(completedEnrollmentsProvider);
+    
+    final int coursesCount = enrollmentsAsync.value?.length ?? 0;
+    final int completedCount = completedAsync.value?.length ?? 0;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -133,24 +141,24 @@ class ProfileScreen extends ConsumerWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        const _StatChip(
+                        _StatChip(
                           label: 'Courses',
-                          value: '3',
-                          iconColor: Color(0xFF6366F1),
+                          value: coursesCount.toString(),
+                          iconColor: const Color(0xFF6366F1),
                           icon: Icons.book_rounded,
                         ),
                         Container(width: 1, height: 40, color: AppColors.border),
-                        const _StatChip(
+                        _StatChip(
                           label: 'Completed',
-                          value: '1',
-                          iconColor: Color(0xFF10B981),
+                          value: completedCount.toString(),
+                          iconColor: const Color(0xFF10B981),
                           icon: Icons.check_circle_rounded,
                         ),
                         Container(width: 1, height: 40, color: AppColors.border),
-                        const _StatChip(
+                        _StatChip(
                           label: 'Certificates',
-                          value: '1',
-                          iconColor: Color(0xFFF59E0B),
+                          value: completedCount.toString(),
+                          iconColor: const Color(0xFFF59E0B),
                           icon: Icons.workspace_premium_rounded,
                         ),
                       ],

@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_error.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../courses/presentation/providers/course_provider.dart';
+import '../../../assessments/providers/assessment_provider.dart';
 import '../widgets/enrolled_course_side_panel.dart';
 
 class MyCoursesScreen extends ConsumerStatefulWidget {
@@ -95,6 +96,10 @@ class _MyCourseCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final courseAsync = ref.watch(courseDetailProvider(enrollment.courseId));
+    final courseLessonsAsync = ref.watch(courseLessonsProvider(enrollment.courseId));
+    final completedLessonIdsAsync = ref.watch(completedLessonIdsProvider);
+    final assessmentsAsync = ref.watch(assessmentsProvider(enrollment.courseId));
+    final passedAssessmentIdsAsync = ref.watch(passedAssessmentIdsProvider);
 
     return courseAsync.when(
       loading: () => const Padding(
@@ -103,10 +108,41 @@ class _MyCourseCard extends ConsumerWidget {
       ),
       error: (err, _) => const SizedBox.shrink(),
       data: (course) {
-        // "After approving by the admin only the course should be displayed"
         if (course == null || course.status.name != 'published') {
           return const SizedBox.shrink();
         }
+
+        int actualCompleted = enrollment.completedLessons;
+        if (courseLessonsAsync.hasValue && 
+            completedLessonIdsAsync.hasValue && 
+            assessmentsAsync.hasValue && 
+            passedAssessmentIdsAsync.hasValue) {
+          
+          final courseLessons = courseLessonsAsync.value!;
+          final completedIds = completedLessonIdsAsync.value!;
+          final courseAssessments = assessmentsAsync.value!;
+          final passedIds = passedAssessmentIdsAsync.value!;
+          
+          int openedCount = 0;
+          for (int i = 0; i < courseLessons.length; i++) {
+            bool isLocked = false;
+            if (i > 0) {
+              if (courseAssessments.length > i - 1) {
+                final prevAssessment = courseAssessments[i - 1];
+                isLocked = !passedIds.contains(prevAssessment.id);
+              } else {
+                final prevLesson = courseLessons[i - 1];
+                isLocked = !completedIds.contains(prevLesson.id);
+              }
+            }
+            if (!isLocked) openedCount++;
+          }
+          actualCompleted = openedCount;
+        }
+
+        final double calculatedPercent = course.totalLessons > 0
+            ? (actualCompleted / course.totalLessons * 100)
+            : 0.0;
 
         return GestureDetector(
           onTap: () => context.push('/courses/${enrollment.courseId}'),
@@ -140,13 +176,13 @@ class _MyCourseCard extends ConsumerWidget {
                           style: Theme.of(context).textTheme.titleSmall),
                       const SizedBox(height: 6),
                       LinearProgressIndicator(
-                        value: enrollment.progressPercent / 100,
+                        value: (calculatedPercent / 100).clamp(0.0, 1.0),
                         backgroundColor: AppColors.surfaceVariant,
                         color: AppColors.primary,
                         borderRadius: BorderRadius.circular(4),
                       ),
                       const SizedBox(height: 4),
-                      Text('${enrollment.progressPercent.toStringAsFixed(0)}% complete',
+                      Text('${calculatedPercent.toStringAsFixed(0)}% complete',
                           style: Theme.of(context).textTheme.labelSmall),
                     ],
                   ),

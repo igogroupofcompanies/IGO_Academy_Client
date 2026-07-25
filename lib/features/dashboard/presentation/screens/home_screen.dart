@@ -8,6 +8,7 @@ import '../../../../shared/widgets/voice_assistant_bottom_sheet.dart';
 import 'package:carousel_slider/carousel_slider.dart';
 import '../../../courses/presentation/providers/course_provider.dart';
 import '../../../../shared/models/enrollment_model.dart';
+import '../../../assessments/providers/assessment_provider.dart';
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -308,6 +309,10 @@ class _ContinueLearningCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final courseAsync = ref.watch(courseDetailProvider(enrollment.courseId));
+    final courseLessonsAsync = ref.watch(courseLessonsProvider(enrollment.courseId));
+    final completedLessonIdsAsync = ref.watch(completedLessonIdsProvider);
+    final assessmentsAsync = ref.watch(assessmentsProvider(enrollment.courseId));
+    final passedAssessmentIdsAsync = ref.watch(passedAssessmentIdsProvider);
 
     return GestureDetector(
       onTap: () => context.push('/courses/${enrollment.courseId}'),
@@ -322,21 +327,57 @@ class _ContinueLearningCard extends ConsumerWidget {
         child: courseAsync.when(
           data: (course) {
             if (course == null) return const SizedBox.shrink();
+            
+            int actualCompleted = enrollment.completedLessons;
+            if (courseLessonsAsync.hasValue && 
+                completedLessonIdsAsync.hasValue && 
+                assessmentsAsync.hasValue && 
+                passedAssessmentIdsAsync.hasValue) {
+              
+              final courseLessons = courseLessonsAsync.value!;
+              final completedIds = completedLessonIdsAsync.value!;
+              final courseAssessments = assessmentsAsync.value!;
+              final passedIds = passedAssessmentIdsAsync.value!;
+              
+              int openedCount = 0;
+              for (int i = 0; i < courseLessons.length; i++) {
+                bool isLocked = false;
+                if (i > 0) {
+                  if (courseAssessments.length > i - 1) {
+                    final prevAssessment = courseAssessments[i - 1];
+                    isLocked = !passedIds.contains(prevAssessment.id);
+                  } else {
+                    final prevLesson = courseLessons[i - 1];
+                    isLocked = !completedIds.contains(prevLesson.id);
+                  }
+                }
+                
+                if (!isLocked) {
+                  openedCount++;
+                }
+              }
+              actualCompleted = openedCount;
+            }
+
+            final double calculatedPercent = course.totalLessons > 0
+                ? (actualCompleted / course.totalLessons * 100)
+                : 0.0;
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(course.title, style: Theme.of(context).textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 6),
-                Text('Lesson ${enrollment.completedLessons} of ${course.totalLessons}', style: Theme.of(context).textTheme.bodySmall),
+                Text('Module $actualCompleted of ${course.totalLessons}', style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 10),
                 LinearProgressIndicator(
-                  value: (enrollment.progressPercent / 100).clamp(0.0, 1.0),
+                  value: (calculatedPercent / 100).clamp(0.0, 1.0),
                   backgroundColor: AppColors.surfaceVariant,
                   color: AppColors.primary,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 const SizedBox(height: 4),
-                Text('${enrollment.progressPercent.toStringAsFixed(0)}% complete',
+                Text('${calculatedPercent.toStringAsFixed(0)}% complete',
                     style: Theme.of(context).textTheme.labelSmall),
               ],
             );

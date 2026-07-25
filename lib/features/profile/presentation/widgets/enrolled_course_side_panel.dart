@@ -11,12 +11,10 @@ import '../../../../shared/models/assessment_model.dart';
 // ─── Data models for panel ────────────────────────────────────────────────────
 
 class _PanelData {
-  final List<AssessmentModel> assessments;
   final List<Map<String, dynamic>> infoResources;
   final List<Map<String, dynamic>> noteResources;
 
   const _PanelData({
-    required this.assessments,
     required this.infoResources,
     required this.noteResources,
   });
@@ -58,12 +56,6 @@ class _EnrolledCourseSidePanelState extends State<EnrolledCourseSidePanel> {
     try {
       final client = Supabase.instance.client;
       final results = await Future.wait([
-        // assessments — include unpublished so admin can preview
-        client
-            .from('assessments')
-            .select()
-            .eq('course_id', widget.courseId)
-            .order('created_at'),
         client
             .from('resources')
             .select()
@@ -81,11 +73,8 @@ class _EnrolledCourseSidePanelState extends State<EnrolledCourseSidePanel> {
       if (!mounted) return;
       setState(() {
         _data = _PanelData(
-          assessments: (results[0] as List)
-              .map((e) => AssessmentModel.fromJson(e as Map<String, dynamic>))
-              .toList(),
-          infoResources: (results[1] as List).cast<Map<String, dynamic>>(),
-          noteResources: (results[2] as List).cast<Map<String, dynamic>>(),
+          infoResources: (results[0] as List).cast<Map<String, dynamic>>(),
+          noteResources: (results[1] as List).cast<Map<String, dynamic>>(),
         );
         _loading = false;
       });
@@ -171,7 +160,7 @@ class _PanelContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 2,
       child: Column(
         children: [
           Padding(
@@ -206,7 +195,6 @@ class _PanelContent extends StatelessWidget {
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.primary,
             tabs: [
-              Tab(text: 'Assessment'),
               Tab(text: 'Information'),
               Tab(text: 'Notes'),
             ],
@@ -214,10 +202,6 @@ class _PanelContent extends StatelessWidget {
           Expanded(
             child: TabBarView(
               children: [
-                _AssessmentTab(
-                  courseId: courseId,
-                  assessments: data.assessments,
-                ),
                 _ResourceTab(
                   resources: data.infoResources,
                   emptyLabel: 'information',
@@ -235,111 +219,6 @@ class _PanelContent extends StatelessWidget {
   }
 }
 
-// ─── Assessment Tab ───────────────────────────────────────────────────────────
-
-class _AssessmentTab extends StatelessWidget {
-  final String courseId;
-  final List<AssessmentModel> assessments;
-  const _AssessmentTab({required this.courseId, required this.assessments});
-
-  @override
-  Widget build(BuildContext context) {
-    if (assessments.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.quiz_outlined, size: 56, color: AppColors.textTertiary),
-              const SizedBox(height: 16),
-              Text('No assessments yet',
-                  style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 6),
-              Text('Course ID: $courseId',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textTertiary, fontSize: 11)),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: assessments.length,
-      itemBuilder: (context, i) {
-        final a = assessments[i];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          color: AppColors.surface,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(Icons.quiz_rounded,
-                          color: AppColors.primary, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(a.title,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w700, fontSize: 14)),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${a.questions.length} questions · Pass ${a.passScore}%'
-                            '${a.timerMins != null ? ' · ⏱ ${a.timerMins} min' : ''}',
-                            style: TextStyle(
-                                fontSize: 11, color: AppColors.textSecondary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      context.push('/assessment-quiz', extra: a);
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: const Text('Start Assessment',
-                        style: TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w700)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
 
 // ─── Resource Tab (Information / Notes) ──────────────────────────────────────
 

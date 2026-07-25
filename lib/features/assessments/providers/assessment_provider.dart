@@ -18,6 +18,21 @@ final assessmentsProvider =
       .toList();
 });
 
+// Stream of passed assessment IDs for the current user
+final passedAssessmentIdsProvider = StreamProvider.autoDispose<List<String>>((ref) {
+  final userId = _client.auth.currentUser?.id;
+  if (userId == null) return Stream.value([]);
+
+  return _client
+      .from('assessment_submissions')
+      .stream(primaryKey: ['id'])
+      .eq('user_id', userId)
+      .map((data) => data
+          .where((json) => json['passed'] == true)
+          .map((json) => json['assessment_id'] as String)
+          .toList());
+});
+
 // Previous submission for an assessment
 final mySubmissionProvider =
     FutureProvider.family<Map<String, dynamic>?, String>((ref, assessmentId) async {
@@ -64,6 +79,7 @@ Future<AssessmentResult> submitAssessment({
   });
 
   return AssessmentResult(
+    courseId: assessment.courseId,
     totalQuestions: total,
     correctCount: correct,
     scorePercent: scorePercent,

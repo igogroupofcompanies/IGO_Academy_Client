@@ -67,6 +67,7 @@ class AssessmentModel {
 }
 
 class AssessmentResult {
+  final String courseId;
   final int totalQuestions;
   final int correctCount;
   final double scorePercent;
@@ -76,6 +77,7 @@ class AssessmentResult {
   final Map<String, String> correctAnswers;  // questionId → correct
 
   const AssessmentResult({
+    required this.courseId,
     required this.totalQuestions,
     required this.correctCount,
     required this.scorePercent,
