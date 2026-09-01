@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/router/route_names.dart';
@@ -7,14 +8,29 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../shared/widgets/voice_assistant_bottom_sheet.dart';
 import 'package:carousel_slider/carousel_slider.dart';
 import '../../../courses/presentation/providers/course_provider.dart';
+import '../../../courses/presentation/providers/popular_courses_provider.dart';
+import '../../../courses/data/popular_course.dart';
 import '../../../../shared/models/enrollment_model.dart';
 import '../../../assessments/providers/assessment_provider.dart';
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
+  Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(userEnrollmentsStreamProvider);
+    ref.invalidate(completedLessonIdsProvider);
+    ref.invalidate(passedAssessmentIdsProvider);
+    ref.invalidate(courseListProvider);
+    ref.invalidate(popularCoursesProvider);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Green header at the top — keep status-bar icons light so the clock,
+      // network and battery stay visible.
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: Column(
         children: [
@@ -53,19 +69,24 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 32),
           Expanded(
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(child: _SectionTitle(title: 'Featured Courses')),
-                SliverToBoxAdapter(child: _FeaturedCoursesCarousel()),
-                SliverToBoxAdapter(child: _SectionTitle(title: 'Continue Learning')),
-                SliverToBoxAdapter(child: _ContinueLearningList()),
-                SliverToBoxAdapter(child: _SectionTitle(title: 'Popular Courses', onSeeAll: () => context.push(RouteNames.courseList))),
-                SliverToBoxAdapter(child: _PopularCoursesList()),
-                const SliverToBoxAdapter(child: SizedBox(height: 24)),
-              ],
+            child: RefreshIndicator(
+              onRefresh: () => _refresh(ref),
+              color: AppColors.primary,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(child: _SectionTitle(title: 'Featured Courses')),
+                  SliverToBoxAdapter(child: _FeaturedCoursesCarousel()),
+                  SliverToBoxAdapter(child: _SectionTitle(title: 'Continue Learning')),
+                  SliverToBoxAdapter(child: _ContinueLearningList()),
+                  SliverToBoxAdapter(child: _PopularCoursesSection()),
+                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                ],
+              ),
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -390,76 +411,117 @@ class _ContinueLearningCard extends ConsumerWidget {
   }
 }
 
-class _PopularCoursesList extends StatelessWidget {
-  final List<String> _popularCourses = const [
-    'Hydroponics Training',
-    'Aquaculture & Fish Farming',
-    'Agri Entrepreneur Masterclass',
-    'Drip Irrigation & Farm Eng.',
-  ];
+/// "Popular Courses" — now driven by the `popular-courses` edge function.
+/// Hides itself entirely while loading fails or returns nothing (e.g. before
+/// the backend is deployed / the admin adds any).
+class _PopularCoursesSection extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final courses = ref.watch(popularCoursesProvider).valueOrNull ?? const [];
+    if (courses.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      children: [
+        _SectionTitle(
+          title: 'Popular Courses',
+          onSeeAll: () => context.push(RouteNames.courseList),
+        ),
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: courses.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (context, index) =>
+              _PopularCourseCard(course: courses[index]),
+        ),
+      ],
+    );
+  }
+}
+
+class _PopularCourseCard extends StatelessWidget {
+  const _PopularCourseCard({required this.course});
+
+  final PopularCourse course;
 
   @override
   Widget build(BuildContext context) {
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      itemCount: _popularCourses.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        return GestureDetector(
-          onTap: () => context.push(RouteNames.popularCourseDetail.replaceFirst(':id', index.toString())),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
+    return GestureDetector(
+      onTap: () => context.push(
+        RouteNames.popularCourseDetail.replaceFirst(':id', course.id),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 72,
+                height: 72,
+                child: course.thumbnailUrl != null
+                    ? Image.network(
+                        course.thumbnailUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const _PopularThumbFallback(),
+                      )
+                    : const _PopularThumbFallback(),
+              ),
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.play_circle_outline_rounded,
-                      size: 32, color: AppColors.primary),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(course.title,
+                      style: Theme.of(context).textTheme.titleSmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 4),
+                  Text(course.instructor,
+                      style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(height: 6),
+                  Row(
                     children: [
-                      Text(_popularCourses[index],
-                          style: Theme.of(context).textTheme.titleSmall,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis),
-                      const SizedBox(height: 4),
-                      Text('John Instructor',
-                          style: Theme.of(context).textTheme.bodySmall),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          const Icon(Icons.star_rounded, color: AppColors.warning, size: 14),
-                          const SizedBox(width: 2),
-                          Text('4.8', style: Theme.of(context).textTheme.labelSmall),
-                          const SizedBox(width: 8),
-                          Text('• 24 lessons',
-                              style: Theme.of(context).textTheme.labelSmall),
-                        ],
-                      ),
+                      const Icon(Icons.star_rounded,
+                          color: AppColors.warning, size: 14),
+                      const SizedBox(width: 2),
+                      Text((course.rating ?? 4.8).toStringAsFixed(1),
+                          style: Theme.of(context).textTheme.labelSmall),
+                      if (course.lessonCount > 0) ...[
+                        const SizedBox(width: 8),
+                        Text('• ${course.lessonCount} lessons',
+                            style: Theme.of(context).textTheme.labelSmall),
+                      ],
                     ],
                   ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
-              ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+            const Icon(Icons.chevron_right_rounded,
+                color: AppColors.textTertiary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PopularThumbFallback extends StatelessWidget {
+  const _PopularThumbFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.surfaceVariant,
+      child: const Icon(Icons.play_circle_outline_rounded,
+          size: 32, color: AppColors.primary),
     );
   }
 }

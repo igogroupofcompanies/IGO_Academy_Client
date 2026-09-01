@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_error.dart';
 import '../../../../core/widgets/app_loading.dart';
@@ -12,11 +16,15 @@ class CourseListScreen extends ConsumerStatefulWidget {
   final String? categoryId;
   final String? categoryName;
 
+  /// Pre-fills the search box and runs the query on open (used by voice search).
+  final String? initialQuery;
+
   const CourseListScreen({
     super.key,
     this.isSearch = false,
     this.categoryId,
     this.categoryName,
+    this.initialQuery,
   });
 
   @override
@@ -26,15 +34,41 @@ class CourseListScreen extends ConsumerStatefulWidget {
 class _CourseListScreenState extends ConsumerState<CourseListScreen> {
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
+  Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+
+    final initial = widget.initialQuery?.trim() ?? '';
+    if (widget.isSearch && initial.isNotEmpty) {
+      _searchController.text = initial;
+    }
+
+    // Kick off the first query after the first frame so the provider isn't
+    // mutated during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.isSearch) {
+        if (initial.isNotEmpty) {
+          ref.read(courseListProvider.notifier).loadCourses(
+                searchQuery: initial,
+                refresh: true,
+              );
+        }
+      } else {
+        ref.read(courseListProvider.notifier).loadCourses(
+              categoryId: widget.categoryId,
+              refresh: true,
+            );
+      }
+    });
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -49,6 +83,49 @@ class _CourseListScreenState extends ConsumerState<CourseListScreen> {
     }
   }
 
+  /// Debounced text search — one query ~350 ms after typing stops.
+  void _onSearchChanged(String query) {
+    setState(() {}); // refresh the clear-button visibility
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      ref.read(courseListProvider.notifier).loadCourses(
+            searchQuery: query.trim(),
+            refresh: true,
+          );
+    });
+  }
+
+  /// Runs a search immediately (used by voice input and the clear button).
+  void _runSearch(String query) {
+    _debounce?.cancel();
+    ref.read(courseListProvider.notifier).loadCourses(
+          searchQuery: query.trim(),
+          refresh: true,
+        );
+  }
+
+  /// Pull-to-refresh — re-runs the current query (search term or category).
+  Future<void> _refresh() {
+    _debounce?.cancel();
+    return ref.read(courseListProvider.notifier).loadCourses(
+          categoryId: widget.categoryId,
+          searchQuery: widget.isSearch ? _searchController.text.trim() : null,
+          refresh: true,
+        );
+  }
+
+  Widget _fillViewport(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(child: child),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(courseListProvider);
@@ -60,6 +137,7 @@ class _CourseListScreenState extends ConsumerState<CourseListScreen> {
         iconTheme: const IconThemeData(color: Colors.white),
         centerTitle: true,
         elevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         bottom: widget.isSearch
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(60),
@@ -86,7 +164,8 @@ class _CourseListScreenState extends ConsumerState<CourseListScreen> {
                               icon: const Icon(Icons.clear, size: 18, color: Colors.white),
                               onPressed: () {
                                 _searchController.clear();
-                                ref.read(courseListProvider.notifier).loadCourses(refresh: true);
+                                _runSearch('');
+                                setState(() {});
                               },
                             ),
                           IconButton(
@@ -96,10 +175,8 @@ class _CourseListScreenState extends ConsumerState<CourseListScreen> {
                                 context,
                                 onSearchCommand: (query) {
                                   _searchController.text = query;
-                                  ref.read(courseListProvider.notifier).loadCourses(
-                                        searchQuery: query,
-                                        refresh: true,
-                                      );
+                                  _runSearch(query);
+                                  setState(() {});
                                 },
                               );
                             },
@@ -108,12 +185,7 @@ class _CourseListScreenState extends ConsumerState<CourseListScreen> {
                       ),
                     ),
                     style: const TextStyle(color: Colors.white),
-                    onChanged: (query) {
-                      ref.read(courseListProvider.notifier).loadCourses(
-                            searchQuery: query,
-                            refresh: true,
-                          );
-                    },
+                    onChanged: _onSearchChanged,
                   ),
                 ),
               )
@@ -121,23 +193,27 @@ class _CourseListScreenState extends ConsumerState<CourseListScreen> {
       ),
       body: state.isLoading && state.courses.isEmpty
           ? const AppLoading()
-          : state.error != null && state.courses.isEmpty
-              ? AppError(
-                  message: state.error!,
-                  onRetry: () => ref.read(courseListProvider.notifier).loadCourses(refresh: true),
-                )
-              : state.courses.isEmpty
-                  ? const AppEmptyState(
-                      title: 'No courses found',
-                      subtitle: 'Try a different search or category',
-                      icon: Icons.school_outlined,
-                    )
-                  : ListView.separated(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.all(20),
-                      itemCount: state.courses.length + (state.hasMore ? 1 : 0),
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
+          : RefreshIndicator(
+              onRefresh: _refresh,
+              color: AppColors.primary,
+              child: state.error != null && state.courses.isEmpty
+                  ? _fillViewport(AppError(
+                      message: state.error!,
+                      onRetry: () => ref.read(courseListProvider.notifier).loadCourses(refresh: true),
+                    ))
+                  : state.courses.isEmpty
+                      ? _fillViewport(const AppEmptyState(
+                          title: 'No courses found',
+                          subtitle: 'Try a different search or category',
+                          icon: Icons.school_outlined,
+                        ))
+                      : ListView.separated(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(20),
+                          itemCount: state.courses.length + (state.hasMore ? 1 : 0),
+                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
                         if (index >= state.courses.length) {
                           return const Center(
                             child: Padding(
@@ -161,6 +237,7 @@ class _CourseListScreenState extends ConsumerState<CourseListScreen> {
                         );
                       },
                     ),
+            ),
     );
   }
 }
@@ -185,6 +262,12 @@ class CourseCardData {
     required this.isFree,
     this.price,
   });
+
+  String get priceLabel {
+    final p = price;
+    if (p == null || p <= 0) return 'PAID';
+    return '₹${NumberFormat.decimalPattern().format(p.round())}';
+  }
 }
 
 class _CourseCard extends StatelessWidget {
@@ -245,18 +328,24 @@ class _CourseCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (course.isFree) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.successLight,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text('FREE',
-                              style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.success)),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: course.isFree
+                              ? AppColors.successLight
+                              : AppColors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(6),
                         ),
-                      ],
+                        child: Text(
+                          course.isFree ? 'FREE' : course.priceLabel,
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: course.isFree ? AppColors.success : AppColors.primary,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),

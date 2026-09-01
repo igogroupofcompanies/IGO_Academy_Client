@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -33,6 +35,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
   String _wordsSpoken = "";
   String _statusMessage = "Initializing Voice Assistant...";
 
+  /// Closes the sheet and returns to Home if nothing is said within this window.
+  static const Duration _idleTimeout = Duration(seconds: 15);
+  Timer? _idleTimer;
+
   @override
   void initState() {
     super.initState();
@@ -47,9 +53,23 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
     _speech.stop();
     _pulseController.dispose();
     super.dispose();
+  }
+
+  /// (Re)starts the "no speech" countdown. If it elapses with nothing spoken,
+  /// close the assistant and go Home.
+  void _startIdleTimer() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(_idleTimeout, () {
+      if (!mounted) return;
+      if (_wordsSpoken.trim().isNotEmpty) return; // user spoke — let it resolve
+      _speech.stop();
+      context.go(RouteNames.home);
+      Navigator.of(context).maybePop();
+    });
   }
 
   Future<void> _initSpeech() async {
@@ -119,9 +139,13 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
       _statusMessage = "Listening...";
       _isListening = true;
     });
+    _startIdleTimer();
 
     await _speech.listen(
       onResult: (result) {
+        if (result.recognizedWords.trim().isNotEmpty) {
+          _idleTimer?.cancel(); // the user is speaking
+        }
         setState(() {
           _wordsSpoken = result.recognizedWords;
           if (result.finalResult) {
@@ -134,6 +158,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
   }
 
   void _stopListening() async {
+    _idleTimer?.cancel();
     await _speech.stop();
     setState(() => _isListening = false);
   }
@@ -141,6 +166,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
   void _processVoiceCommand(String rawCommand) {
     final command = rawCommand.toLowerCase().trim();
     if (command.isEmpty) return;
+    _idleTimer?.cancel();
 
     // Command patterns
     if (command.contains("open profile") || command == "profile") {
@@ -165,27 +191,30 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
   }
 
   void _executeSearch(String query) {
+    final trimmed = query.trim();
     if (widget.onSearchCommand != null) {
-      widget.onSearchCommand!(query);
+      widget.onSearchCommand!(trimmed);
     } else {
-      context.go(RouteNames.search);
-      // Wait a brief moment for the page change to settle
-      Future.delayed(const Duration(milliseconds: 300), () {
-        // Send notification/search via state
-      });
+      // Carry the spoken query to the search screen via a query parameter.
+      context.go('${RouteNames.search}?q=${Uri.encodeComponent(trimmed)}');
     }
     Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.85,
+      ),
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-      child: Column(
+      padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + bottomInset),
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           // Drag handle
@@ -199,7 +228,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
               ),
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           const Text(
             'Voice Assistant',
             style: TextStyle(
@@ -215,8 +244,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
             textAlign: TextAlign.center,
             style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
           ),
-          const SizedBox(height: 32),
-          
+          const SizedBox(height: 24),
+
           // Main Listening Visualizer
           Center(
             child: GestureDetector(
@@ -273,8 +302,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
           ),
           
           if (_wordsSpoken.isNotEmpty) ...[
-            const SizedBox(height: 32),
+            const SizedBox(height: 20),
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: Colors.grey.shade50,
@@ -293,82 +323,11 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> w
               ),
             ),
           ],
-          
-          const SizedBox(height: 32),
-          const Divider(),
-          const SizedBox(height: 16),
-          
-          // Voice Commands Help / Simulator
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Try saying:',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _CommandChip(
-                label: '"Open Profile"',
-                onTap: () => _processVoiceCommand("open profile"),
-              ),
-              _CommandChip(
-                label: '"Go Home"',
-                onTap: () => _processVoiceCommand("go home"),
-              ),
-              _CommandChip(
-                label: '"Search Flutter"',
-                onTap: () => _processVoiceCommand("search Flutter"),
-              ),
-              _CommandChip(
-                label: '"Certificates"',
-                onTap: () => _processVoiceCommand("certificates"),
-              ),
-              _CommandChip(
-                label: '"Preferences"',
-                onTap: () => _processVoiceCommand("preferences"),
-              ),
-            ],
-          ),
+
           const SizedBox(height: 12),
         ],
-      ),
-    );
-  }
-}
-
-class _CommandChip extends StatelessWidget {
-  const _CommandChip({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ActionChip(
-      label: Text(
-        label,
-        style: const TextStyle(
-          fontFamily: 'Inter',
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: AppColors.primary,
         ),
       ),
-      backgroundColor: AppColors.primary.withValues(alpha: 0.08),
-      side: BorderSide.none,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-      ),
-      onPressed: onTap,
     );
   }
 }

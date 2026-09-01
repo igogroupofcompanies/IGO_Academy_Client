@@ -1,7 +1,7 @@
 name: igo_academy
 description: IGO Academy - E-Learning Platform
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ">=3.2.0 <4.0.0"
@@ -20,14 +20,21 @@ dependencies:
   # Backend - Supabase
   supabase_flutter: ^2.5.3
 
-  # Firebase
+  # Firebase — messaging only (analytics removed: it was unused and added the
+  # com.google.android.gms.permission.AD_ID permission). Not configured yet
+  # (no google-services.json) — the app degrades gracefully.
   firebase_core: ^3.1.1
   firebase_messaging: ^15.0.4
-  firebase_analytics: ^11.1.0
+
+  # Local (device tray) notifications
+  flutter_local_notifications: ^18.0.1
 
   # Local Storage
   hive_flutter: ^1.1.0
   shared_preferences: ^2.2.3
+
+  # App metadata (version / build number)
+  package_info_plus: ^10.1.0
 
   # Video Player
   video_player: ^2.9.2
@@ -67,6 +74,9 @@ dependencies:
   # OTP Input
   pinput: ^6.0.0
 
+  # Payments
+  razorpay_flutter: ^1.4.0
+
   # Icons
   iconsax: ^0.0.8
   cupertino_icons: ^1.0.8
@@ -94,7 +104,9 @@ flutter:
     - assets/animations/
     - assets/logo/
     - assets/categories/
-    - assets/popular_courses/
+    # Popular-course showcase videos now stream from Supabase storage
+    # (bucket: popular-course-videos) via the popular-courses edge function.
+    # The originals are kept in supabase/seed_assets/popular_courses/ for upload.
 
 flutter_launcher_icons:
   android: "launcher_icon"

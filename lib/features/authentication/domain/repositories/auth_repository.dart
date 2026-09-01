@@ -24,6 +24,15 @@ abstract class AuthRepository {
     String? name,
   });
 
+  /// Complete the phone-first sign-up: register email + password + name after
+  /// the phone number has been verified via SMS OTP.
+  Future<({bool success, Failure? failure})> completePhoneSignup({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+  });
+
   /// Sign out
   Future<void> signOut();
 

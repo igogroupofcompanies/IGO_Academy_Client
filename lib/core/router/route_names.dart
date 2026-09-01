@@ -21,6 +21,7 @@ class RouteNames {
   static const String courseDetail = '/courses/:courseId';
   static const String popularCourseDetail = '/popular-courses/:id';
   static const String courseEnrollment = '/courses/:courseId/enroll';
+  static const String coursePayment = '/courses/:courseId/pay';
 
   // Learning
   static const String lessonVideo = '/lesson/:lessonId/video';
@@ -41,4 +42,11 @@ class RouteNames {
   static const String settings = '/profile/settings';
   static const String editProfile = '/profile/edit';
   static const String helpSupport = '/profile/help';
+  static const String appInfo = '/profile/app-info';
+
+  // Legal
+  static const String terms = '/legal/terms';
+  static const String privacyPolicy = '/legal/privacy';
+  static const String refundPolicy = '/legal/refund';
+  static const String grievance = '/legal/contact';
 }

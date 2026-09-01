@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/router/route_names.dart';
@@ -67,7 +68,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light, // green background → light status-bar icons
+      child: Scaffold(
       backgroundColor: const Color(0xFF0C914A), // Outer green color
       body: Stack(
         children: [
@@ -212,6 +215,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             ),
           ),
         ],
+      ),
       ),
     );
   }

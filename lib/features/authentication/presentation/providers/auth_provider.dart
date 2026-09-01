@@ -1,11 +1,17 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/datasources/auth_remote_datasource.dart';
+import '../../data/datasources/sms_otp_datasource.dart';
 import '../../data/repositories/auth_repository_impl.dart';
+import '../../data/repositories/otp_repository_impl.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../../domain/repositories/otp_repository.dart';
 import '../../domain/usecases/send_otp_usecase.dart';
 import '../../domain/usecases/verify_otp_usecase.dart';
 import '../../domain/usecases/sign_out_usecase.dart';
+import '../../domain/usecases/complete_phone_signup_usecase.dart';
+import '../../domain/usecases/request_otp_usecase.dart';
 
 // -- Dependency providers --
 
@@ -27,6 +33,31 @@ final verifyOtpUseCaseProvider = Provider<VerifyOtpUseCase>((ref) {
 
 final signOutUseCaseProvider = Provider<SignOutUseCase>((ref) {
   return SignOutUseCase(ref.watch(authRepositoryProvider));
+});
+
+final completePhoneSignupUseCaseProvider = Provider<CompletePhoneSignupUseCase>((ref) {
+  return CompletePhoneSignupUseCase(ref.watch(authRepositoryProvider));
+});
+
+// -- SMS OTP (APITxT) --
+
+final _otpDioProvider = Provider<Dio>((_) => Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+      ),
+    ));
+
+final smsOtpDataSourceProvider = Provider<SmsOtpDataSource>((ref) {
+  return ApiTxtSmsOtpDataSource(ref.watch(_otpDioProvider));
+});
+
+final otpRepositoryProvider = Provider<OtpRepository>((ref) {
+  return OtpRepositoryImpl(ref.watch(smsOtpDataSourceProvider));
+});
+
+final requestOtpUseCaseProvider = Provider<RequestOtpUseCase>((ref) {
+  return RequestOtpUseCase(ref.watch(otpRepositoryProvider));
 });
 
 // -- State --
@@ -69,6 +100,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> _init() async {
+    final user = await _repository.getCurrentUser();
+    state = state.copyWith(user: user);
+  }
+
+  /// Re-reads the current user from the auth backend and updates state.
+  /// Call after a flow that changes the session outside this notifier
+  /// (e.g. the phone-first sign-up flow).
+  Future<void> refreshUser() async {
     final user = await _repository.getCurrentUser();
     state = state.copyWith(user: user);
   }

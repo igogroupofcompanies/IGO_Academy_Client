@@ -20,6 +20,12 @@ class CourseModel {
   final bool isFeatured;
   final bool isFree;
   final double? price;
+
+  /// Admin-set discounted price. When set and [offerEndsAt] is still in the
+  /// future, the UI shows this as the live price with a countdown.
+  final double? offerPrice;
+  final DateTime? offerEndsAt;
+
   final List<String> tags;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -42,10 +48,30 @@ class CourseModel {
     this.isFeatured = false,
     this.isFree = true,
     this.price,
+    this.offerPrice,
+    this.offerEndsAt,
     this.tags = const [],
     this.createdAt,
     this.updatedAt,
   });
+
+  /// Whether a time-limited discount is currently active.
+  bool get hasActiveOffer =>
+      !isFree &&
+      offerPrice != null &&
+      price != null &&
+      offerPrice! < price! &&
+      (offerEndsAt == null || offerEndsAt!.isAfter(DateTime.now()));
+
+  /// The price the learner actually pays right now.
+  double? get effectivePrice =>
+      isFree ? 0 : (hasActiveOffer ? offerPrice : price);
+
+  /// Whole-number discount percentage, e.g. 37.
+  int get offerPercentOff {
+    if (!hasActiveOffer) return 0;
+    return (((price! - offerPrice!) / price!) * 100).round();
+  }
 
   factory CourseModel.fromJson(Map<String, dynamic> json) {
     return CourseModel(
@@ -72,6 +98,10 @@ class CourseModel {
       isFeatured: json['is_featured'] as bool? ?? false,
       isFree: json['is_free'] as bool? ?? true,
       price: (json['price'] as num?)?.toDouble(),
+      offerPrice: (json['offer_price'] as num?)?.toDouble(),
+      offerEndsAt: json['offer_ends_at'] != null
+          ? DateTime.tryParse(json['offer_ends_at'] as String)
+          : null,
       tags: (json['tags'] as List<dynamic>?)?.cast<String>() ?? [],
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'] as String)
@@ -100,6 +130,8 @@ class CourseModel {
         'is_featured': isFeatured,
         'is_free': isFree,
         'price': price,
+        'offer_price': offerPrice,
+        'offer_ends_at': offerEndsAt?.toIso8601String(),
         'tags': tags,
         'created_at': createdAt?.toIso8601String(),
         'updated_at': updatedAt?.toIso8601String(),

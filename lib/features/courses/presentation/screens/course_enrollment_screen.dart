@@ -38,7 +38,7 @@ class CourseEnrollmentScreen extends ConsumerWidget {
           ),
           onPressed: () => context.pop(),
         ),
-        title: const Text('Course Enrollment',
+        title: const Text('Course Enquiry',
             style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
@@ -202,15 +202,15 @@ class CourseEnrollmentScreen extends ConsumerWidget {
                             _Step(
                                 number: '1',
                                 text:
-                                    'Fill your enrollment details in the next step'),
+                                    'Fill your enquiry details in the next step'),
                             _Step(
                                 number: '2',
                                 text:
-                                    'Our counselor reviews your application'),
+                                    'Our counselor reviews your enquiry'),
                             _Step(
                                 number: '3',
                                 text:
-                                    'Get approved & access your course content'),
+                                    'We get in touch to help you enrol'),
                           ],
                         ),
                       ),
@@ -256,7 +256,7 @@ class CourseEnrollmentScreen extends ConsumerWidget {
                                 size: 20, color: Colors.white),
                             SizedBox(width: 8),
                             Text(
-                              'Apply for Enrollment',
+                              'Apply for Enquiry',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,

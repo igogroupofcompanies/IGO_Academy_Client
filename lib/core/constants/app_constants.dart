@@ -29,4 +29,10 @@ class AppConstants {
   static const String keyThemeMode = 'theme_mode';
   static const String keyLanguage = 'language';
   static const String keyFcmToken = 'fcm_token';
+  // ISO timestamp of the newest notification we have already shown in the tray.
+  static const String keyLastNotifiedAt = 'last_notified_at';
+
+  // Local notification channel
+  static const String notificationChannelId = 'igo_academy_updates';
+  static const String notificationChannelName = 'Course updates';
 }

@@ -53,6 +53,10 @@ class CourseListNotifier extends StateNotifier<CourseListState> {
   final CourseRepository _repository;
   int _currentPage = 0;
 
+  /// Bumped on every call so a stale in-flight response (e.g. from a previous
+  /// keystroke) can be discarded instead of overwriting fresher results.
+  int _requestSeq = 0;
+
   CourseListNotifier(this._repository) : super(const CourseListState()) {
     loadCourses();
   }
@@ -65,18 +69,28 @@ class CourseListNotifier extends StateNotifier<CourseListState> {
   }) async {
     if (refresh) {
       _currentPage = 0;
-      state = state.copyWith(courses: [], hasMore: true, clearError: true);
+      state = state.copyWith(
+        courses: [],
+        hasMore: true,
+        isLoading: true,
+        clearError: true,
+      );
+    } else {
+      // Pagination: don't fire if we're already loading or there's no more.
+      if (!state.hasMore || state.isLoading) return;
+      state = state.copyWith(isLoading: true);
     }
 
-    if (!state.hasMore || state.isLoading) return;
-    state = state.copyWith(isLoading: true);
-
+    final seq = ++_requestSeq;
     final result = await _repository.getCourses(
       categoryId: categoryId,
       searchQuery: searchQuery,
       level: level,
       page: _currentPage,
     );
+
+    // A newer request has been issued since — drop this result.
+    if (seq != _requestSeq) return;
 
     if (result.failure != null) {
       state = state.copyWith(isLoading: false, error: result.failure!.message);

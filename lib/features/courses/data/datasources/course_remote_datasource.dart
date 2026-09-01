@@ -37,8 +37,14 @@ class CourseRemoteDataSourceImpl implements CourseRemoteDataSource {
 
     if (categoryId != null) query = query.eq('category_id', categoryId) as dynamic;
     if (level != null) query = query.eq('level', level) as dynamic;
-    if (searchQuery != null && searchQuery.isNotEmpty) {
-      query = query.ilike('title', '%$searchQuery%') as dynamic;
+
+    // Match the term anywhere in the title or description. Strip characters
+    // that have special meaning in a PostgREST `or` filter.
+    final safe = (searchQuery ?? '').replaceAll(RegExp(r'[,()%*]'), ' ').trim();
+    if (safe.isNotEmpty) {
+      query = query.or(
+        'title.ilike.%$safe%,description.ilike.%$safe%',
+      ) as dynamic;
     }
 
     final response = await query

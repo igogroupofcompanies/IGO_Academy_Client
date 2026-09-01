@@ -35,6 +35,20 @@ class AuthRepositoryImpl implements AuthRepository {
       _remoteDataSource.signUpWithEmail(email: email, password: password, name: name);
 
   @override
+  Future<({bool success, Failure? failure})> completePhoneSignup({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+  }) =>
+      _remoteDataSource.completePhoneSignup(
+        email: email,
+        password: password,
+        name: name,
+        phone: phone,
+      );
+
+  @override
   Future<void> signOut() => _remoteDataSource.signOut();
 
   @override

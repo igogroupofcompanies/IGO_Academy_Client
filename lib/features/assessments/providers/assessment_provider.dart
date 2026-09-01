@@ -49,32 +49,82 @@ final mySubmissionProvider =
   return response as Map<String, dynamic>?;
 });
 
-// Submit quiz answers
+// Submit quiz answers.
+//
+// Grades every supported question type:
+//  - MCQ / true-false  : exact match (case-insensitive), optional negative marks
+//  - cloze             : per-blank marks (question marks split across blanks),
+//                        trim + case rules + alternative answers
+//  - descriptive       : not auto-graded (contributes 0 to the auto score;
+//                        marked for manual review)
+//
+// The final percentage is earned marks / total marks so multi-mark and
+// multi-blank questions are weighted correctly. `correctCount` = number of
+// fully-correct questions (for the results header).
 Future<AssessmentResult> submitAssessment({
   required AssessmentModel assessment,
-  required Map<String, String> selectedAnswers, // questionId → selected option
+  required Map<String, String> selectedAnswers, // questionId → choice / text
+  Map<String, Map<String, String>> clozeAnswers = const {}, // qId → blankId → text
 }) async {
   final userId = _client.auth.currentUser?.id;
   if (userId == null) throw Exception('Not logged in');
 
-  // Grade locally
-  int correct = 0;
+  var earned = 0.0;
+  var totalMarks = 0.0;
+  var correct = 0;
+
   final Map<String, String> correctAnswers = {};
+  final Map<String, String> givenAnswers = {};
+  final Map<String, bool> questionCorrect = {};
+  final Map<String, String?> explanations = {};
+
   for (final q in assessment.questions) {
-    correctAnswers[q.id] = q.correctAnswer;
-    if (selectedAnswers[q.id] == q.correctAnswer) correct++;
+    totalMarks += q.maxMarks;
+    correctAnswers[q.id] = q.displayCorrectAnswer;
+    explanations[q.id] = q.explanation;
+
+    if (q.isCloze) {
+      final blankAns = clozeAnswers[q.id] ?? const {};
+      final grade = q.gradeClozeAnswers(blankAns);
+      earned += grade.earned;
+      questionCorrect[q.id] = grade.allCorrect;
+      if (grade.allCorrect) correct++;
+      givenAnswers[q.id] = q.blanks
+          .map((b) => (blankAns[b.id] ?? '').trim().isEmpty
+              ? '—'
+              : blankAns[b.id]!.trim())
+          .join('  /  ');
+    } else if (q.isDescriptive) {
+      givenAnswers[q.id] = selectedAnswers[q.id] ?? '';
+      questionCorrect[q.id] = false; // pending manual review
+    } else {
+      final a = selectedAnswers[q.id];
+      givenAnswers[q.id] = a ?? '';
+      final marks = q.gradeChoice(a);
+      earned += marks;
+      final ok = marks > 0 && marks >= q.maxMarks;
+      questionCorrect[q.id] = ok;
+      if (ok) correct++;
+    }
   }
 
+  if (earned < 0) earned = 0;
   final total = assessment.questions.length;
-  final scorePercent = total > 0 ? (correct / total) * 100 : 0.0;
+  final scorePercent =
+      totalMarks > 0 ? (earned / totalMarks) * 100 : 0.0;
   final passed = scorePercent >= assessment.passScore;
 
-  // Save to Supabase
+  // Persist. `answers` keeps both maps so a review can be rebuilt later.
   await _client.from('assessment_submissions').insert({
     'assessment_id': assessment.id,
     'user_id': userId,
-    'answers': selectedAnswers,
+    'answers': {
+      'choice': selectedAnswers,
+      'cloze': clozeAnswers,
+    },
     'score': scorePercent,
+    'earned_marks': earned,
+    'total_marks': totalMarks,
     'passed': passed,
   });
 
@@ -85,7 +135,11 @@ Future<AssessmentResult> submitAssessment({
     scorePercent: scorePercent,
     passed: passed,
     passScore: assessment.passScore,
-    selectedAnswers: selectedAnswers,
+    earnedMarks: earned,
+    totalMarks: totalMarks,
+    selectedAnswers: givenAnswers,
     correctAnswers: correctAnswers,
+    questionCorrect: questionCorrect,
+    explanations: explanations,
   );
 }

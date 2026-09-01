@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/services/notification_service.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../../../shared/models/notification_model.dart';
 import '../../../authentication/presentation/providers/auth_provider.dart';
 import '../../data/repositories/notification_repository.dart';
-import '../../../courses/domain/repositories/course_repository.dart';
 import '../../../courses/presentation/providers/course_provider.dart';
 
 final notificationsProvider = StreamProvider.autoDispose<List<NotificationModel>>((ref) async* {
@@ -65,4 +67,69 @@ final notificationsProvider = StreamProvider.autoDispose<List<NotificationModel>
   });
 
   yield* controller.stream;
+});
+
+/// Count of unread admin notifications — drives the bottom-nav badge.
+/// (Synthetic "progress_*" nudges are excluded so the badge can reach zero.)
+final unreadNotificationCountProvider = Provider.autoDispose<int>((ref) {
+  final list = ref.watch(notificationsProvider).valueOrNull ?? const [];
+  return list.where((n) => !n.isRead && _isRealRow(n.id)).length;
+});
+
+DateTime _readLastNotifiedAt() {
+  final raw = StorageService.getString(AppConstants.keyLastNotifiedAt);
+  if (raw == null) return DateTime.fromMillisecondsSinceEpoch(0);
+  return DateTime.tryParse(raw) ?? DateTime.fromMillisecondsSinceEpoch(0);
+}
+
+Future<void> _writeLastNotifiedAt(DateTime t) =>
+    StorageService.setString(AppConstants.keyLastNotifiedAt, t.toIso8601String());
+
+bool _isRealRow(String id) =>
+    RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(id); // uuid, not a synthetic "progress_*"
+
+/// App-wide listener: pops a device-tray notification for every genuinely new
+/// (previously unseen) notification the admin sends. Keep this alive by watching
+/// it from a long-lived widget (see [MainShell]).
+final notificationPopupListenerProvider = Provider<void>((ref) {
+  ref.listen<AsyncValue<List<NotificationModel>>>(
+    notificationsProvider,
+    (previous, next) async {
+      final list = next.valueOrNull;
+      if (list == null || list.isEmpty) return;
+
+      final firstObservation =
+          StorageService.getString(AppConstants.keyLastNotifiedAt) == null;
+      final baseline = _readLastNotifiedAt();
+
+      // Newest createdAt in the current list.
+      var newest = baseline;
+      for (final n in list) {
+        if (n.createdAt.isAfter(newest)) newest = n.createdAt;
+      }
+
+      if (firstObservation) {
+        // Don't retro-notify for history — just set the baseline.
+        await _writeLastNotifiedAt(newest);
+        return;
+      }
+
+      for (final n in list) {
+        if (n.isRead) continue;
+        if (!_isRealRow(n.id)) continue;
+        if (!n.createdAt.isAfter(baseline)) continue;
+        await NotificationService.showLocal(
+          id: NotificationService.trayId(n.id),
+          title: n.title,
+          body: n.body,
+          payload: n.id,
+        );
+      }
+
+      if (newest.isAfter(baseline)) {
+        await _writeLastNotifiedAt(newest);
+      }
+    },
+    fireImmediately: true,
+  );
 });

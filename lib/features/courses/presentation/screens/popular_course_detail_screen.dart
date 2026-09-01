@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 import 'package:chewie/chewie.dart';
@@ -6,271 +8,218 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_names.dart';
-import '../../../../core/widgets/app_loading.dart';
+import '../../data/popular_course.dart';
+import '../providers/popular_courses_provider.dart';
 
-class PopularCourseDetailScreen extends StatefulWidget {
+class PopularCourseDetailScreen extends ConsumerStatefulWidget {
   final String id;
 
   const PopularCourseDetailScreen({super.key, required this.id});
 
   @override
-  State<PopularCourseDetailScreen> createState() => _PopularCourseDetailScreenState();
+  ConsumerState<PopularCourseDetailScreen> createState() =>
+      _PopularCourseDetailScreenState();
 }
 
-class _PopularCourseDetailScreenState extends State<PopularCourseDetailScreen> {
-  late VideoPlayerController _videoPlayerController;
+class _PopularCourseDetailScreenState
+    extends ConsumerState<PopularCourseDetailScreen> {
+  VideoPlayerController? _videoPlayerController;
   ChewieController? _chewieController;
   bool _isVideoError = false;
-  bool _showSubtitles = true;
+  bool _videoInitStarted = false;
 
-  final List<Map<String, dynamic>> _popularCourses = [
-    {
-      'categoryId': 'hydroponics',
-      'title': 'Hydroponics Training',
-      'video': 'assets/popular_courses/video1.mp4',
-      'duration': '12h 30m',
-      'level': 'Beginner',
-      'description': 'Master the art of growing plants without soil using nutrient-rich water. This course covers everything from setting up your first system to harvesting fresh produce.',
-      'points': [
-        'Understand different hydroponic systems',
-        'Learn nutrient management',
-        'Setup lighting and climate control',
-      ]
-    },
-    {
-      'categoryId': 'aquaculture',
-      'title': 'Aquaculture & Fish Farming',
-      'video': 'assets/popular_courses/video2.mp4',
-      'duration': '15h 00m',
-      'level': 'Intermediate',
-      'description': 'Dive into modern fish farming techniques. Learn how to maintain water quality, manage feeding, and run a profitable aquaculture business.',
-      'points': [
-        'Water quality management',
-        'Fish health and feeding',
-        'Commercial scale operations',
-      ]
-    },
-    {
-      'categoryId': 'agri_entrepreneur',
-      'title': 'Agri Entrepreneur Masterclass',
-      'video': 'assets/popular_courses/video3.mp4',
-      'duration': '8h 45m',
-      'level': 'All Levels',
-      'description': 'Turn your agricultural skills into a thriving business. Learn marketing, supply chain management, and business planning tailored for agriculture.',
-      'points': [
-        'Business planning & strategy',
-        'Market research and sales',
-        'Supply chain logistics',
-      ]
-    },
-    {
-      'categoryId': 'drip_irrigation',
-      'title': 'Drip Irrigation & Farm Eng.',
-      'video': 'assets/popular_courses/video4.mp4',
-      'duration': '10h 15m',
-      'level': 'Advanced',
-      'description': 'Optimize water usage and increase yield with advanced drip irrigation. Learn the engineering principles behind modern farm irrigation systems.',
-      'points': [
-        'System design and installation',
-        'Water pressure and flow rates',
-        'Maintenance and troubleshooting',
-      ]
-    },
-  ];
-
-  late Map<String, dynamic> course;
-
-  @override
-  void initState() {
-    super.initState();
-    final index = int.tryParse(widget.id) ?? 0;
-    if (index >= 0 && index < _popularCourses.length) {
-      course = _popularCourses[index];
-    } else {
-      course = _popularCourses[0];
-    }
-    _initVideoPlayer();
-  }
-
-  Future<void> _initVideoPlayer() async {
+  Future<void> _initVideoPlayer(String url) async {
     try {
-      _videoPlayerController = VideoPlayerController.asset(course['video']);
-      await _videoPlayerController.initialize();
+      final controller =
+          VideoPlayerController.networkUrl(Uri.parse(url));
+      _videoPlayerController = controller;
+      await controller.initialize();
       _chewieController = ChewieController(
-        videoPlayerController: _videoPlayerController,
+        videoPlayerController: controller,
         autoPlay: true,
         looping: false,
-        aspectRatio: _videoPlayerController.value.aspectRatio,
-        subtitle: Subtitles([
-          Subtitle(
-            index: 0,
-            start: Duration.zero,
-            end: const Duration(seconds: 5),
-            text: const TextSpan(text: 'Welcome to this course!'),
-          ),
-          Subtitle(
-            index: 1,
-            start: const Duration(seconds: 5),
-            end: const Duration(seconds: 10),
-            text: const TextSpan(text: 'In this video, we will learn the basics.'),
-          ),
-        ]),
-        subtitleBuilder: (context, dynamic subtitle) {
-          if (!_showSubtitles) return const SizedBox.shrink();
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.7),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: subtitle is TextSpan 
-                ? Text.rich(subtitle, style: const TextStyle(color: Colors.white, fontSize: 16))
-                : Text(subtitle.toString(), style: const TextStyle(color: Colors.white, fontSize: 16)),
-          );
-        },
-        additionalOptions: (context) {
-          return <OptionItem>[
-            OptionItem(
-              onTap: (onTapContext) {
-                setState(() {
-                  _showSubtitles = !_showSubtitles;
-                });
-                Navigator.of(onTapContext).pop();
-              },
-              iconData: _showSubtitles ? Icons.subtitles : Icons.subtitles_off,
-              title: _showSubtitles ? 'Hide Subtitles' : 'Show Subtitles',
-            ),
-          ];
-        },
-        errorBuilder: (context, errorMessage) {
-          return Center(child: Text(errorMessage, style: const TextStyle(color: Colors.white)));
-        },
+        aspectRatio: controller.value.aspectRatio == 0
+            ? 16 / 9
+            : controller.value.aspectRatio,
+        errorBuilder: (context, errorMessage) => Center(
+          child: Text(errorMessage,
+              style: const TextStyle(color: Colors.white)),
+        ),
       );
       if (mounted) setState(() {});
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isVideoError = true;
-        });
-      }
+    } catch (_) {
+      if (mounted) setState(() => _isVideoError = true);
     }
   }
 
   @override
   void dispose() {
-    _videoPlayerController.dispose();
+    _videoPlayerController?.dispose();
     _chewieController?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final asyncCourses = ref.watch(popularCoursesProvider);
+    final course = ref.watch(popularCourseByIdProvider(widget.id));
+
+    // Kick off video init once we know the course (and only once).
+    if (course != null && course.videoUrl != null && !_videoInitStarted) {
+      _videoInitStarted = true;
+      final url = course.videoUrl!;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _initVideoPlayer(url));
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.primary,
         elevation: 0,
-        title: Text(course['title'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        title: Text(
+          course?.title ?? 'Course',
+          style: const TextStyle(
+              color: Colors.white, fontWeight: FontWeight.bold),
+        ),
         iconTheme: const IconThemeData(color: Colors.white),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.pop(),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go(RouteNames.home),
         ),
       ),
-      body: SingleChildScrollView(
+      body: course == null
+          ? _buildMissing(asyncCourses)
+          : _buildContent(course),
+    );
+  }
+
+  Widget _buildMissing(AsyncValue<List<PopularCourse>> async) {
+    if (async.isLoading) {
+      return const Center(
+          child: CircularProgressIndicator(color: AppColors.primary));
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Video Player
-            Container(
-              width: double.infinity,
-              height: 250,
-              color: Colors.black,
-              child: _isVideoError
-                  ? const Center(child: Text('Failed to load video', style: TextStyle(color: Colors.white)))
-                  : _chewieController != null
-                      ? Chewie(controller: _chewieController!)
-                      : const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+            const Icon(Icons.video_library_outlined,
+                size: 48, color: AppColors.textTertiary),
+            const SizedBox(height: 12),
+            Text(
+              'This course is no longer available.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
             ),
-            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
 
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Tags: Duration & Level
-                  Row(
-                    children: [
-                      _buildTag(Icons.access_time_rounded, course['duration']),
+  Widget _buildContent(PopularCourse course) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Video Player
+          Container(
+            width: double.infinity,
+            height: 250,
+            color: Colors.black,
+            child: course.videoUrl == null
+                ? const Center(
+                    child: Text('Video coming soon',
+                        style: TextStyle(color: Colors.white)))
+                : _isVideoError
+                    ? const Center(
+                        child: Text('Failed to load video',
+                            style: TextStyle(color: Colors.white)))
+                    : _chewieController != null
+                        ? Chewie(controller: _chewieController!)
+                        : const Center(
+                            child: CircularProgressIndicator(
+                                color: AppColors.primary)),
+          ),
+          const SizedBox(height: 24),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (course.durationLabel.isNotEmpty) ...[
+                      _buildTag(Icons.access_time_rounded, course.durationLabel),
                       const SizedBox(width: 12),
-                      _buildTag(null, course['level'], isHighlighted: true),
                     ],
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Title
+                    _buildTag(null, course.level, isHighlighted: true),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  course.title,
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                ),
+                const SizedBox(height: 16),
+                if (course.description.isNotEmpty) ...[
                   Text(
-                    course['title'],
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Description
-                  Text(
-                    course['description'],
+                    course.description,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: AppColors.textTertiary,
                           height: 1.5,
                         ),
                   ),
                   const SizedBox(height: 24),
-
-                  // Learning Points
-                  ...(course['points'] as List<String>).map((point) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.check_circle_outline_rounded,
-                              color: AppColors.textPrimary,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                point,
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      color: AppColors.textSecondary,
-                                      height: 1.4,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      )),
-
-                  const SizedBox(height: 40),
-
-                  // Enroll Button
-                  AppButton(
-                    label: 'ENROLL IN THIS COURSE',
-                    onPressed: () {
-                      final catId = course['categoryId'] ?? widget.id;
-                      context.push(RouteNames.courseEnquiry.replaceFirst(':categoryId', catId));
-                    },
-                    suffixIcon: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
-                  ),
-                  const SizedBox(height: 40),
                 ],
-              ),
+                ...course.learningPoints.map((point) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.check_circle_outline_rounded,
+                              color: AppColors.textPrimary, size: 20),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              point,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: AppColors.textSecondary,
+                                    height: 1.4,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )),
+                const SizedBox(height: 40),
+                AppButton(
+                  label: 'ENROLL IN THIS COURSE',
+                  onPressed: () {
+                    final catId = course.enquiryCategoryId ?? course.id;
+                    context.push(
+                      RouteNames.courseEnquiry.replaceFirst(':categoryId', catId),
+                    );
+                  },
+                  suffixIcon: const Icon(Icons.arrow_forward_rounded,
+                      color: Colors.white, size: 20),
+                ),
+                const SizedBox(height: 40),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

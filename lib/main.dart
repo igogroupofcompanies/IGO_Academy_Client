@@ -33,6 +33,9 @@ Future<void> main() async {
     StorageService.initialize(),
   ]);
 
+  // Device-tray notifications — works without Firebase.
+  await NotificationService.initializeLocal();
+
   // Initialize Firebase (requires google-services.json in android/app/)
   // Skip gracefully if not yet configured — add your google-services.json to enable FCM & Analytics
   try {

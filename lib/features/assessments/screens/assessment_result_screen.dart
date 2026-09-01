@@ -56,6 +56,16 @@ class AssessmentResultScreen extends StatelessWidget {
                 '${result.correctCount}/${result.totalQuestions} correct · Pass mark: ${result.passScore}%',
                 style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 14),
               ),
+              if (result.totalMarks > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '${result.earnedMarks.toStringAsFixed(result.earnedMarks % 1 == 0 ? 0 : 1)}'
+                    ' / ${result.totalMarks.toStringAsFixed(result.totalMarks % 1 == 0 ? 0 : 1)} marks',
+                    style: TextStyle(
+                        color: Colors.white.withOpacity(0.4), fontSize: 12.5),
+                  ),
+                ),
               const SizedBox(height: 32),
 
               // Per-question review
@@ -76,7 +86,9 @@ class AssessmentResultScreen extends StatelessWidget {
                       final questionId = entry.value.key;
                       final correct = entry.value.value;
                       final selected = result.selectedAnswers[questionId];
-                      final isCorrect = selected == correct;
+                      final isCorrect = result.questionCorrect[questionId] ??
+                          (selected == correct);
+                      final explanation = result.explanations[questionId];
 
                       return Container(
                         margin: const EdgeInsets.only(bottom: 12),
@@ -127,6 +139,18 @@ class AssessmentResultScreen extends StatelessWidget {
                                   ] else ...[
                                     const SizedBox(height: 4),
                                     Text(correct, style: const TextStyle(color: Color(0xFF4ADE80), fontSize: 12, fontWeight: FontWeight.w600)),
+                                  ],
+                                  if (explanation != null &&
+                                      explanation.trim().isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      explanation,
+                                      style: TextStyle(
+                                          color: Colors.white.withOpacity(0.6),
+                                          fontSize: 11.5,
+                                          height: 1.4,
+                                          fontStyle: FontStyle.italic),
+                                    ),
                                   ],
                                 ],
                               ),

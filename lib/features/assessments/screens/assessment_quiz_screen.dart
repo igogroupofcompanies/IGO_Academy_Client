@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/models/assessment_model.dart';
 import '../providers/assessment_provider.dart';
+import 'widgets/cloze_question_view.dart';
 
 class AssessmentQuizScreen extends ConsumerStatefulWidget {
   final AssessmentModel assessment;
@@ -17,7 +18,12 @@ class AssessmentQuizScreen extends ConsumerStatefulWidget {
 }
 
 class _AssessmentQuizScreenState extends ConsumerState<AssessmentQuizScreen> {
+  /// Choice (MCQ / true-false) and descriptive answers: questionId → answer.
   final Map<String, String> _answers = {};
+
+  /// Cloze answers: questionId → { blankId → text }.
+  final Map<String, Map<String, String>> _clozeAnswers = {};
+
   int _currentIndex = 0;
   bool _submitting = false;
 
@@ -56,6 +62,19 @@ class _AssessmentQuizScreenState extends ConsumerState<AssessmentQuizScreen> {
   void _select(String option) =>
       setState(() => _answers[_currentQ.id] = option);
 
+  /// A question counts as "answered" for the progress bar / submit warning.
+  bool _isAnswered(AssessmentQuestion q) {
+    if (q.isCloze) {
+      final a = _clozeAnswers[q.id];
+      if (a == null || q.blanks.isEmpty) return false;
+      return q.blanks.every((b) => (a[b.id] ?? '').trim().isNotEmpty);
+    }
+    return (_answers[q.id] ?? '').trim().isNotEmpty;
+  }
+
+  int get _answeredCount =>
+      widget.assessment.questions.where(_isAnswered).length;
+
   void _next() {
     if (_currentIndex < widget.assessment.questions.length - 1) {
       setState(() => _currentIndex++);
@@ -69,7 +88,7 @@ class _AssessmentQuizScreenState extends ConsumerState<AssessmentQuizScreen> {
   Future<void> _submit({bool forced = false}) async {
     if (!forced) {
       final unanswered = widget.assessment.questions
-          .where((q) => !_answers.containsKey(q.id))
+          .where((q) => !_isAnswered(q))
           .length;
       if (unanswered > 0) {
         final confirm = await showDialog<bool>(
@@ -92,6 +111,7 @@ class _AssessmentQuizScreenState extends ConsumerState<AssessmentQuizScreen> {
       final result = await submitAssessment(
         assessment: widget.assessment,
         selectedAnswers: _answers,
+        clozeAnswers: _clozeAnswers,
       );
       if (mounted) {
         context.pushReplacement('/assessment-result', extra: result);
@@ -112,12 +132,72 @@ class _AssessmentQuizScreenState extends ConsumerState<AssessmentQuizScreen> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  Widget _choiceTile(int i, String opt, String? selected) {
+    final isSelected = selected == opt;
+    final letter = String.fromCharCode(65 + i);
+    return GestureDetector(
+      onTap: () => _select(opt),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppColors.primary.withOpacity(0.2)
+              : Colors.white.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected
+                ? AppColors.primary
+                : Colors.white.withOpacity(0.1),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? AppColors.primary
+                    : Colors.white.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Center(
+                child: Text(letter,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14)),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(opt,
+                  style: TextStyle(
+                    color: isSelected
+                        ? Colors.white
+                        : Colors.white.withOpacity(0.8),
+                    fontSize: 14,
+                    fontWeight:
+                        isSelected ? FontWeight.w600 : FontWeight.w400,
+                  )),
+            ),
+            if (isSelected)
+              const Icon(Icons.check_circle_rounded,
+                  color: AppColors.primary, size: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final questions = widget.assessment.questions;
     final q = _currentQ;
     final selected = _answers[q.id];
-    final answered = _answers.length;
+    final answered = _answeredCount;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0C2014),
@@ -195,78 +275,47 @@ class _AssessmentQuizScreenState extends ConsumerState<AssessmentQuizScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Question text
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withOpacity(0.12)),
-                    ),
-                    child: Text(
-                      q.text,
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, height: 1.5),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Options
-                  ...q.options.asMap().entries.map((entry) {
-                    final i = entry.key;
-                    final opt = entry.value;
-                    final isSelected = selected == opt;
-                    final letter = String.fromCharCode(65 + i);
-
-                    return GestureDetector(
-                      onTap: () => _select(opt),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primary.withOpacity(0.2)
-                              : Colors.white.withOpacity(0.06),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isSelected ? AppColors.primary : Colors.white.withOpacity(0.1),
-                            width: isSelected ? 2 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: isSelected ? AppColors.primary : Colors.white.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  letter,
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                opt,
-                                style: TextStyle(
-                                  color: isSelected ? Colors.white : Colors.white.withOpacity(0.8),
-                                  fontSize: 14,
-                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                                ),
-                              ),
-                            ),
-                            if (isSelected)
-                              const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 20),
-                          ],
-                        ),
+                  if (q.isCloze)
+                    ClozeQuestionView(
+                      key: ValueKey('cloze-${q.id}'),
+                      question: q,
+                      answers: _clozeAnswers[q.id] ?? const {},
+                      onChanged: (m) =>
+                          setState(() => _clozeAnswers[q.id] = m),
+                    )
+                  else ...[
+                    // Question text
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(16),
+                        border:
+                            Border.all(color: Colors.white.withOpacity(0.12)),
                       ),
-                    );
-                  }),
+                      child: Text(
+                        q.text,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            height: 1.5),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    if (q.isDescriptive)
+                      _DescriptiveField(
+                        key: ValueKey('desc-${q.id}'),
+                        initialValue: _answers[q.id] ?? '',
+                        onChanged: (v) => setState(() => _answers[q.id] = v),
+                      )
+                    else
+                      // Options (MCQ / true-false)
+                      ...q.options.asMap().entries.map(
+                          (e) => _choiceTile(e.key, e.value, selected)),
+                  ],
                 ],
               ),
             ),
@@ -325,6 +374,60 @@ class _AssessmentQuizScreenState extends ConsumerState<AssessmentQuizScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Multi-line free-text input for descriptive questions. Keeps its own
+/// controller so the cursor / text survive parent rebuilds.
+class _DescriptiveField extends StatefulWidget {
+  const _DescriptiveField({
+    super.key,
+    required this.initialValue,
+    required this.onChanged,
+  });
+
+  final String initialValue;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_DescriptiveField> createState() => _DescriptiveFieldState();
+}
+
+class _DescriptiveFieldState extends State<_DescriptiveField> {
+  late final TextEditingController _c =
+      TextEditingController(text: widget.initialValue);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _c,
+      onChanged: widget.onChanged,
+      minLines: 4,
+      maxLines: 10,
+      style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.5),
+      cursorColor: AppColors.primary,
+      decoration: InputDecoration(
+        hintText: 'Type your answer…',
+        hintStyle: TextStyle(color: Colors.white.withOpacity(0.35)),
+        filled: true,
+        fillColor: Colors.white.withOpacity(0.06),
+        contentPadding: const EdgeInsets.all(14),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+        ),
       ),
     );
   }

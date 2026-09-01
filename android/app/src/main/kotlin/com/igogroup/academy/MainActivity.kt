@@ -1,4 +1,4 @@
-package com.example.igo_academy
+package com.igogroup.academy
 
 import io.flutter.embedding.android.FlutterActivity
 

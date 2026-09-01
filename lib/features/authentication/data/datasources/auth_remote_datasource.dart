@@ -11,6 +11,17 @@ abstract class AuthRemoteDataSource {
   Future<({UserEntity? user, Failure? failure})> verifyPhoneOtp({required String phone, required String otp});
   Future<({UserEntity? user, Failure? failure})> signInWithEmail({required String email, required String password});
   Future<({UserEntity? user, Failure? failure})> signUpWithEmail({required String email, required String password, String? name});
+
+  /// Creates the account once the phone number has been verified out-of-band
+  /// (SMS OTP). Registers the email + password with Supabase and stores the
+  /// verified phone number on the profile.
+  Future<({bool success, Failure? failure})> completePhoneSignup({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+  });
+
   Future<void> signOut();
   Future<UserEntity?> getCurrentUser();
   Future<({UserEntity? user, Failure? failure})> updateProfile({
@@ -29,13 +40,35 @@ abstract class AuthRemoteDataSource {
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   final SupabaseClient _client = SupabaseService.client;
 
+  /// Turns raw Supabase auth errors into copy that is safe to show a user.
+  Failure _mapAuthError(AuthException e) {
+    final raw = e.message.toLowerCase();
+    if (raw.contains('unsupported phone provider') ||
+        raw.contains('phone provider') ||
+        raw.contains('sms provider')) {
+      return const AuthFailure(
+        'SMS verification is not enabled for this app yet. '
+        'Please try again later or contact support.',
+      );
+    }
+    if (raw.contains('rate limit') ||
+        raw.contains('too many') ||
+        raw.contains('security purposes')) {
+      return const AuthFailure('Too many attempts. Please wait a minute and try again.');
+    }
+    if (raw.contains('expired') || (raw.contains('invalid') && raw.contains('otp')) || raw.contains('token is invalid')) {
+      return const AuthFailure('That code is invalid or has expired. Request a new one.');
+    }
+    return AuthFailure(e.message);
+  }
+
   @override
   Future<({bool success, Failure? failure})> sendPhoneOtp(String phone) async {
     try {
       await _client.auth.signInWithOtp(phone: phone);
       return (success: true, failure: null);
     } on AuthException catch (e) {
-      return (success: false, failure: AuthFailure(e.message));
+      return (success: false, failure: _mapAuthError(e));
     } catch (e) {
       return (success: false, failure: UnexpectedFailure(e.toString()));
     }
@@ -80,10 +113,16 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       if (response.user == null) {
         return (user: null, failure: const AuthFailure('Verification failed. Please try again.'));
       }
-      await _upsertUserProfile(response.user!);
+      // OTP is already verified at this point — a failed profile upsert
+      // (e.g. transient network) must not report the verification as failed.
+      try {
+        await _upsertUserProfile(response.user!);
+      } catch (e) {
+        debugPrint('Profile upsert after OTP verify failed: $e');
+      }
       return (user: _mapUser(response.user!), failure: null);
     } on AuthException catch (e) {
-      return (user: null, failure: AuthFailure(e.message));
+      return (user: null, failure: _mapAuthError(e));
     } catch (e) {
       return (user: null, failure: UnexpectedFailure(e.toString()));
     }
@@ -107,6 +146,46 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       return (user: null, failure: AuthFailure(e.message));
     } catch (e) {
       return (user: null, failure: UnexpectedFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<({bool success, Failure? failure})> completePhoneSignup({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+  }) async {
+    try {
+      final response = await _client.auth.signUp(
+        email: email,
+        password: password,
+        data: {'name': name, 'phone_number': phone},
+      );
+      final user = response.user;
+      if (user == null) {
+        return (success: false, failure: const AuthFailure('Could not complete registration. Please try again.'));
+      }
+
+      // Persist the profile row with the details collected during sign-up.
+      // A failed upsert must not fail an otherwise successful registration.
+      try {
+        await _client.from(ApiConstants.usersTable).upsert({
+          'id': user.id,
+          'name': name,
+          'email': email,
+          'phone': phone,
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+      } catch (e) {
+        debugPrint('Profile upsert after signup failed: $e');
+      }
+
+      return (success: true, failure: null);
+    } on AuthException catch (e) {
+      return (success: false, failure: _mapAuthError(e));
+    } catch (e) {
+      return (success: false, failure: UnexpectedFailure(e.toString()));
     }
   }
 

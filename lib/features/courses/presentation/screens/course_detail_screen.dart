@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
 import 'package:chewie/chewie.dart';
 import '../../../../core/router/route_names.dart';
@@ -11,9 +12,29 @@ import '../../../../core/widgets/app_error.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/services/supabase_service.dart';
+import '../../../../core/utils/storage_url.dart';
 import '../providers/course_provider.dart';
 import '../../../assessments/providers/assessment_provider.dart';
+import '../../../../shared/models/course_model.dart';
 import '../../../../shared/models/lesson_model.dart';
+
+final _priceFormat = NumberFormat.decimalPattern();
+
+/// `₹1,000` — whole rupees, thousands-grouped.
+String _formatPrice(double? price) {
+  if (price == null || price <= 0) return 'Paid';
+  return '₹${_priceFormat.format(price.round())}';
+}
+
+/// Seconds → `1h 20m` / `45m` / `30s`.
+String _formatDuration(int seconds) {
+  if (seconds <= 0) return '0m';
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  if (h > 0) return m > 0 ? '${h}h ${m}m' : '${h}h';
+  if (m > 0) return '${m}m';
+  return '${seconds}s';
+}
 
 /// Fetches a single lesson row from public.lessons by ID.
 final lessonByIdProvider = FutureProvider.family<LessonModel?, String>((ref, lessonId) async {
@@ -283,12 +304,9 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                 flexibleSpace: FlexibleSpaceBar(
                   background: Container(
                     decoration: const BoxDecoration(gradient: AppColors.cardGradient),
-                    child: isEnrolled 
-                      ? _buildVideoArea()
-                      : const Center(
-                          child: Icon(Icons.play_circle_outline_rounded,
-                              size: 72, color: Colors.white54),
-                        ),
+                    child: isEnrolled
+                        ? _buildVideoArea()
+                        : _CoursePoster(thumbnailUrl: course.thumbnailUrl),
                   ),
                 ),
                 leading: IconButton(
@@ -307,41 +325,46 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Level & free badge
-                      Row(
-                        children: [
-                          _LevelBadge(level: course.level.name),
-                          const SizedBox(width: 8),
-                          if (course.isFree)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: AppColors.successLight,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Text('FREE',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.success)),
-                            ),
-                        ],
-                      ),
+                      _LevelBadge(level: course.level.name),
                       const SizedBox(height: 12),
                       Text(course.title, style: Theme.of(context).textTheme.headlineMedium),
                       const SizedBox(height: 8),
-                      if (course.description != null)
+                      if (course.description != null && course.description!.trim().isNotEmpty)
                         Text(course.description!,
                             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                   color: AppColors.textSecondary,
                                 )),
                       const SizedBox(height: 16),
 
-                      // Stats
-                      Row(
+                      // Stats — boxed. Price sits alongside lessons / duration.
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
                         children: [
-                          _Stat(icon: Icons.star_rounded, value: course.rating.toStringAsFixed(1), color: AppColors.warning),
-                          const SizedBox(width: 16),
-                          _Stat(icon: Icons.people_outlined, value: '${course.enrollmentCount} enrolled'),
-                          const SizedBox(width: 16),
-                          _Stat(icon: Icons.play_lesson_outlined, value: '${course.totalLessons} lessons'),
+                          _StatBox(
+                            icon: course.isFree ? Icons.check_circle_outline_rounded : Icons.sell_outlined,
+                            label: course.isFree ? 'Free' : _formatPrice(course.price),
+                            iconColor: AppColors.primary,
+                            highlighted: true,
+                          ),
+                          _StatBox(
+                            icon: Icons.play_lesson_outlined,
+                            label: '${course.totalLessons} lessons',
+                          ),
+                          if (course.totalDurationSeconds > 0)
+                            _StatBox(
+                              icon: Icons.schedule_rounded,
+                              label: _formatDuration(course.totalDurationSeconds),
+                            ),
+                          _StatBox(
+                            icon: Icons.star_rounded,
+                            label: course.rating > 0 ? course.rating.toStringAsFixed(1) : 'New',
+                            iconColor: AppColors.warning,
+                          ),
+                          _StatBox(
+                            icon: Icons.people_outline_rounded,
+                            label: '${course.enrollmentCount} enrolled',
+                          ),
                         ],
                       ),
                       const SizedBox(height: 20),
@@ -388,9 +411,12 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                 loading: () => const SliverToBoxAdapter(child: AppLoading()),
                 error: (err, _) => SliverToBoxAdapter(child: AppError(message: err.toString())),
                 data: (lessons) {
-                  final assessments = assessmentsAsync.value ?? [];
-                  final passedAssessmentIds = passedAssessmentIdsAsync.value ?? [];
-                  final completedLessonIds = completedLessonIdsAsync.value ?? [];
+                  // Use valueOrNull so a failed/missing optional provider (e.g. the
+                  // assessments table not existing yet) degrades gracefully instead
+                  // of rethrowing and white-screening the whole course page.
+                  final assessments = assessmentsAsync.valueOrNull ?? [];
+                  final passedAssessmentIds = passedAssessmentIdsAsync.valueOrNull ?? [];
+                  final completedLessonIds = completedLessonIdsAsync.valueOrNull ?? [];
 
                   return SliverList(
                     delegate: SliverChildBuilderDelegate(
@@ -514,22 +540,152 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
           );
         },
       ),
-      bottomNavigationBar: enrollmentAsync.when(
-        loading: () => const SizedBox.shrink(),
-        error: (_, __) => const SizedBox.shrink(),
-        data: (enrollment) => enrollment != null
-            ? const SizedBox.shrink()
-            : SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: AppButton(
-                    label: 'Apply for Enrollment',
-                    onPressed: () => context.push('/courses/${widget.courseId}/enroll'),
-                  ),
-                ),
-              ),
+      bottomNavigationBar: courseAsync.maybeWhen(
+        orElse: () => const SizedBox.shrink(),
+        data: (course) {
+          if (course == null) return const SizedBox.shrink();
+          final isEnrolled = enrollmentAsync.valueOrNull != null;
+          if (isEnrolled) return const SizedBox.shrink();
+          return _CoursePurchaseBar(course: course);
+        },
       ),
     ));
+  }
+}
+
+/// Bottom bar: time-limited offer price + "Buy now" (paid) and "Apply for Enquiry".
+class _CoursePurchaseBar extends StatelessWidget {
+  const _CoursePurchaseBar({required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    final paid = !course.isFree;
+    return SafeArea(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (paid) ...[
+              _OfferPriceBlock(course: course),
+              const SizedBox(height: 12),
+            ],
+            if (paid) ...[
+              SizedBox(
+                width: double.infinity,
+                child: AppButton(
+                  label: 'Buy now',
+                  onPressed: () => context.push('/courses/${course.id}/pay'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: AppButton(
+                  label: 'Apply for Enquiry',
+                  variant: AppButtonVariant.outline,
+                  onPressed: () =>
+                      context.push('/courses/${course.id}/enroll'),
+                ),
+              ),
+            ] else
+              SizedBox(
+                width: double.infinity,
+                child: AppButton(
+                  label: 'Apply for Enquiry',
+                  onPressed: () =>
+                      context.push('/courses/${course.id}/enroll'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The ₹499  ~~₹799~~   "37% off · 6 hours left at this price" block.
+class _OfferPriceBlock extends StatelessWidget {
+  const _OfferPriceBlock({required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    final fmt = NumberFormat.decimalPattern();
+    final price = course.price ?? 0;
+
+    if (!course.hasActiveOffer) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          '₹${fmt.format(price.round())}',
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              '₹${fmt.format(course.offerPrice!.round())}',
+              style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              '₹${fmt.format(price.round())}',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: AppColors.textTertiary,
+                    decoration: TextDecoration.lineThrough,
+                    decorationColor: AppColors.textTertiary,
+                  ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            const Icon(Icons.timer_outlined, size: 16, color: AppColors.error),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                '${course.offerPercentOff}% off · ${_timeLeft(course.offerEndsAt)}',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _timeLeft(DateTime? endsAt) {
+    if (endsAt == null) return 'limited time';
+    final d = endsAt.difference(DateTime.now());
+    if (d.isNegative) return 'offer ending';
+    if (d.inHours >= 24) return '${d.inDays}d left at this price';
+    if (d.inHours >= 1) return '${d.inHours} hours left at this price';
+    return '${d.inMinutes} min left at this price';
   }
 }
 
@@ -559,21 +715,87 @@ class _LevelBadge extends StatelessWidget {
   }
 }
 
-class _Stat extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final Color? color;
+class _StatBox extends StatelessWidget {
+  const _StatBox({
+    required this.icon,
+    required this.label,
+    this.iconColor,
+    this.highlighted = false,
+  });
 
-  const _Stat({required this.icon, required this.value, this.color});
+  final IconData icon;
+  final String label;
+  final Color? iconColor;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? AppColors.primary.withValues(alpha: 0.08)
+            : AppColors.surfaceVariant,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: highlighted
+              ? AppColors.primary.withValues(alpha: 0.35)
+              : AppColors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: iconColor ?? AppColors.textSecondary),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: highlighted ? AppColors.primary : AppColors.textPrimary,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Course thumbnail in the header when the user isn't enrolled yet.
+class _CoursePoster extends StatelessWidget {
+  const _CoursePoster({this.thumbnailUrl});
+
+  final String? thumbnailUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = resolveCourseImageUrl(thumbnailUrl);
+    if (url == null) {
+      return const Center(
+        child: Icon(Icons.play_circle_outline_rounded, size: 72, color: Colors.white54),
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        Icon(icon, size: 16, color: color ?? AppColors.textSecondary),
-        const SizedBox(width: 4),
-        Text(value, style: Theme.of(context).textTheme.labelMedium),
+        Image.network(
+          url,
+          fit: BoxFit.cover,
+          loadingBuilder: (context, child, progress) =>
+              progress == null ? child : const ColoredBox(color: Colors.black12),
+          errorBuilder: (context, error, stack) => const Center(
+            child: Icon(Icons.image_not_supported_outlined, size: 48, color: Colors.white54),
+          ),
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.center,
+              end: Alignment.bottomCenter,
+              colors: [Colors.transparent, Colors.black26],
+            ),
+          ),
+        ),
       ],
     );
   }

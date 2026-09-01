@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/router/route_names.dart';
@@ -21,7 +22,9 @@ class ProfileScreen extends ConsumerWidget {
     final int coursesCount = enrollmentsAsync.value?.length ?? 0;
     final int completedCount = completedAsync.value?.length ?? 0;
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light, // green gradient header → light status-bar icons
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SingleChildScrollView(
         child: Column(
@@ -224,6 +227,38 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 8),
 
             _MenuSection(
+              title: 'Legal & Support',
+              items: [
+                _MenuItem(
+                  icon: Icons.description_rounded,
+                  label: 'Terms & Conditions',
+                  color: const Color(0xFF64748B), // Slate
+                  onTap: () => context.push(RouteNames.terms),
+                ),
+                _MenuItem(
+                  icon: Icons.privacy_tip_rounded,
+                  label: 'Privacy Policy',
+                  color: const Color(0xFF0EA5E9), // Sky
+                  onTap: () => context.push(RouteNames.privacyPolicy),
+                ),
+                _MenuItem(
+                  icon: Icons.receipt_long_rounded,
+                  label: 'Refund & Cancellation',
+                  color: const Color(0xFF10B981), // Emerald
+                  onTap: () => context.push(RouteNames.refundPolicy),
+                ),
+                _MenuItem(
+                  icon: Icons.support_agent_rounded,
+                  label: 'Grievance & Contact',
+                  color: const Color(0xFFF59E0B), // Amber
+                  onTap: () => context.push(RouteNames.grievance),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 8),
+
+            _MenuSection(
               items: [
                 _MenuItem(
                   icon: Icons.logout_rounded,
@@ -240,6 +275,7 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 32),
           ],
         ),
+      ),
       ),
     );
   }

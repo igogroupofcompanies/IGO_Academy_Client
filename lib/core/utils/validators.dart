@@ -34,6 +34,22 @@ class Validators {
     return null;
   }
 
+  /// Validates the "re-enter password" field against the original password.
+  static String? confirmPassword(String? value, String? original) {
+    if (value == null || value.isEmpty) return 'Please re-enter your password';
+    if (value != original) return 'Passwords do not match';
+    return null;
+  }
+
+  /// Validates a 10-digit Indian mobile number (country code handled separately).
+  static String? mobileNumber(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Mobile number is required';
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length != 10) return 'Enter a valid 10-digit mobile number';
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(digits)) return 'Enter a valid mobile number';
+    return null;
+  }
+
   static String? otp(String? value) {
     if (value == null || value.isEmpty) return 'OTP is required';
     if (value.length != 6) return 'Enter the 6-digit OTP';

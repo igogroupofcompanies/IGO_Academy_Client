@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -16,25 +17,35 @@ class CategoriesScreen extends StatelessWidget {
         iconTheme: const IconThemeData(color: Colors.white),
         centerTitle: true,
         elevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
       ),
-      body: GridView.builder(
-        padding: const EdgeInsets.all(20),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 1,
-          childAspectRatio: 1.2,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 20,
-        ),
-        itemCount: mockTrainingCategories.length,
-        itemBuilder: (context, index) {
-          final cat = mockTrainingCategories[index];
-          return _AnimatedCategoryCard(
-            cat: cat,
-            onTap: () => context.push(
-              RouteNames.categoryDetail.replaceFirst(':categoryId', cat.id),
-            ),
-          );
+      body: RefreshIndicator(
+        onRefresh: () async {
+          // Categories are static for now; when they move to the DB, invalidate
+          // the provider here.
+          await Future<void>.delayed(const Duration(milliseconds: 600));
         },
+        color: AppColors.primary,
+        child: GridView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 1,
+            childAspectRatio: 1.2,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 20,
+          ),
+          itemCount: mockTrainingCategories.length,
+          itemBuilder: (context, index) {
+            final cat = mockTrainingCategories[index];
+            return _AnimatedCategoryCard(
+              cat: cat,
+              onTap: () => context.push(
+                RouteNames.categoryDetail.replaceFirst(':categoryId', cat.id),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

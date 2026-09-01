@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/router/route_names.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/providers/theme_provider.dart';
 
@@ -64,90 +66,36 @@ class SettingsScreen extends ConsumerWidget {
             onChanged: (val) {},
           ),
 
+          _SectionHeader(title: 'Legal & Support'),
+          _LegalTile(
+            icon: Icons.description_outlined,
+            label: 'Terms & Conditions',
+            onTap: () => context.push(RouteNames.terms),
+          ),
+          const Divider(indent: 72),
+          _LegalTile(
+            icon: Icons.privacy_tip_outlined,
+            label: 'Privacy Policy',
+            onTap: () => context.push(RouteNames.privacyPolicy),
+          ),
+          const Divider(indent: 72),
+          _LegalTile(
+            icon: Icons.receipt_long_outlined,
+            label: 'Refund & Cancellation',
+            onTap: () => context.push(RouteNames.refundPolicy),
+          ),
+          const Divider(indent: 72),
+          _LegalTile(
+            icon: Icons.support_agent_outlined,
+            label: 'Grievance & Contact',
+            onTap: () => context.push(RouteNames.grievance),
+          ),
+
           _SectionHeader(title: 'About'),
-          ListTile(
-            leading: Container(
-              width: 38, height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.info.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.info_outline_rounded, color: AppColors.info, size: 20),
-            ),
-            title: const Text('App Version'),
-            subtitle: const Text('1.0.0'),
-          ),
-          const Divider(indent: 72),
-          ListTile(
-            leading: Container(
-              width: 38, height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.privacy_tip_outlined, color: AppColors.primary, size: 20),
-            ),
-            title: const Text('Privacy Policy'),
-            trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
-            onTap: () {
-              showDialog(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Privacy Policy'),
-                  content: const SingleChildScrollView(
-                    child: Text(
-                      'Privacy Policy for IGO Academy\n\n'
-                      'We value your privacy. This app collects usage data '
-                      'and personal information to provide you with a better '
-                      'e-learning experience. We do not sell your data to third parties. '
-                      'By using this app, you agree to our data collection practices.'
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const Divider(indent: 72),
-          ListTile(
-            leading: Container(
-              width: 38, height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.description_outlined, color: AppColors.primary, size: 20),
-            ),
-            title: const Text('Terms of Service'),
-            trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
-            onTap: () {
-              showDialog(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Terms of Service'),
-                  content: const SingleChildScrollView(
-                    child: Text(
-                      'Terms of Service for IGO Academy\n\n'
-                      '1. You must not misuse the app or its content.\n'
-                      '2. All courses are intellectual property of their respective creators.\n'
-                      '3. We reserve the right to suspend accounts that violate these terms.\n'
-                      '4. Content is provided "as is" without warranties.'
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              );
-            },
+          _LegalTile(
+            icon: Icons.info_outline_rounded,
+            label: 'App Information',
+            onTap: () => context.push(RouteNames.appInfo),
           ),
         ],
       ),
@@ -165,6 +113,37 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
       child: Text(title, style: Theme.of(context).textTheme.labelMedium),
+    );
+  }
+}
+
+class _LegalTile extends StatelessWidget {
+  const _LegalTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: AppColors.primary.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: AppColors.primary, size: 20),
+      ),
+      title: Text(label),
+      trailing:
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+      onTap: onTap,
     );
   }
 }

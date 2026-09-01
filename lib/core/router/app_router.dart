@@ -14,6 +14,7 @@ import '../../features/courses/presentation/screens/course_list_screen.dart';
 import '../../features/courses/presentation/screens/course_detail_screen.dart';
 import '../../features/courses/presentation/screens/popular_course_detail_screen.dart';
 import '../../features/courses/presentation/screens/course_enrollment_screen.dart';
+import '../../features/payments/presentation/screens/payment_screen.dart';
 import '../../features/learning/presentation/screens/video_lesson_screen.dart';
 import '../../features/learning/presentation/screens/pdf_lesson_screen.dart';
 import '../../features/quizzes/presentation/screens/quiz_screen.dart';
@@ -27,6 +28,11 @@ import '../../features/profile/presentation/screens/settings_screen.dart';
 import '../../features/profile/presentation/screens/edit_profile_screen.dart';
 import '../../features/profile/presentation/screens/learning_history_screen.dart';
 import '../../features/profile/presentation/screens/help_support_screen.dart';
+import '../../features/profile/presentation/screens/app_info_screen.dart';
+import '../../features/legal/presentation/screens/terms_screen.dart';
+import '../../features/legal/presentation/screens/privacy_policy_screen.dart';
+import '../../features/legal/presentation/screens/refund_policy_screen.dart';
+import '../../features/legal/presentation/screens/grievance_screen.dart';
 import '../../features/assessments/screens/assessment_list_screen.dart';
 import '../../features/assessments/screens/assessment_quiz_screen.dart';
 import '../../features/assessments/screens/assessment_result_screen.dart';
@@ -91,7 +97,10 @@ class AppRouter {
           GoRoute(
             path: RouteNames.search,
             name: 'search',
-            builder: (context, state) => const CourseListScreen(isSearch: true),
+            builder: (context, state) => CourseListScreen(
+              isSearch: true,
+              initialQuery: state.uri.queryParameters['q'],
+            ),
           ),
           GoRoute(
             path: RouteNames.courseList,
@@ -152,6 +161,14 @@ class AppRouter {
         builder: (context, state) {
           final courseId = state.pathParameters['courseId']!;
           return CourseEnrollmentScreen(courseId: courseId);
+        },
+      ),
+      GoRoute(
+        path: RouteNames.coursePayment,
+        name: 'coursePayment',
+        builder: (context, state) {
+          final courseId = state.pathParameters['courseId']!;
+          return PaymentScreen(courseId: courseId);
         },
       ),
 
@@ -258,6 +275,33 @@ class AppRouter {
         path: RouteNames.helpSupport,
         name: 'helpSupport',
         builder: (context, state) => const HelpSupportScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.appInfo,
+        name: 'appInfo',
+        builder: (context, state) => const AppInfoScreen(),
+      ),
+
+      // Legal
+      GoRoute(
+        path: RouteNames.terms,
+        name: 'terms',
+        builder: (context, state) => const TermsScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.privacyPolicy,
+        name: 'privacyPolicy',
+        builder: (context, state) => const PrivacyPolicyScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.refundPolicy,
+        name: 'refundPolicy',
+        builder: (context, state) => const RefundPolicyScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.grievance,
+        name: 'grievance',
+        builder: (context, state) => const GrievanceScreen(),
       ),
     ],
   );
