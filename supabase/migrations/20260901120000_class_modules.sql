@@ -1,0 +1,16 @@
+-- SUPERSEDED — do not run.
+--
+-- 2026-09-01: modules were originally intended to be fixed by this migration
+-- (create class_modules + a public.lessons view). Instead the sync is now
+-- handled by database triggers on the LMS/server side
+-- (sync_lms_module_to_app / trg_sync_lms_module, trg_sync_lms_enrollment) which
+-- keep public.class_modules, public.lessons and public.enrollments populated
+-- with real data.
+--
+-- public.lessons exposes: id, course_id, title, description, type ('video'),
+-- order_index, duration_seconds, video_url (storage key like
+-- 'modules/<id>.mp4'), pdf_url, content, is_preview, is_published, created_at.
+--
+-- Video files live in the `lesson-videos` bucket, keyed as 'modules/<id>.mp4';
+-- the app fetches a signed URL via
+-- storage.from('lesson-videos').createSignedUrl(video_url, 7200).

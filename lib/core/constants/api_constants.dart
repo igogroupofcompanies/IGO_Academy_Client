@@ -48,6 +48,8 @@ class ApiConstants {
 
   // Supabase storage buckets
   static const String courseImagesBucket = 'course-images';
+  // Class-module videos: public bucket, keyed as modules/<module-id>.mp4
+  // (matches public.lessons.video_url from the LMS sync).
   static const String lessonVideosBucket = 'lesson-videos';
   static const String lessonPdfsBucket = 'lesson-pdfs';
   static const String profileImagesBucket = 'profile-images';

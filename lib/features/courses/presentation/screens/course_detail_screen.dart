@@ -15,6 +15,7 @@ import '../../../../core/services/supabase_service.dart';
 import '../../../../core/utils/storage_url.dart';
 import '../providers/course_provider.dart';
 import '../../../assessments/providers/assessment_provider.dart';
+import '../../../../shared/models/assessment_model.dart';
 import '../../../../shared/models/course_model.dart';
 import '../../../../shared/models/lesson_model.dart';
 
@@ -349,7 +350,8 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                           ),
                           _StatBox(
                             icon: Icons.play_lesson_outlined,
-                            label: '${course.totalLessons} lessons',
+                            label:
+                                '${lessonsAsync.valueOrNull?.length ?? course.totalLessons} lessons',
                           ),
                           if (course.totalDurationSeconds > 0)
                             _StatBox(
@@ -418,24 +420,45 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                   final passedAssessmentIds = passedAssessmentIdsAsync.valueOrNull ?? [];
                   final completedLessonIds = completedLessonIdsAsync.valueOrNull ?? [];
 
+                  // Pair assessments to modules by class_module_id when the LMS
+                  // sync provides it; otherwise fall back to pairing by order.
+                  final assessmentsAreLinked =
+                      assessments.any((a) => a.classModuleId != null);
+                  AssessmentModel? assessmentForModule(String lessonId, int idx) {
+                    if (assessmentsAreLinked) {
+                      for (final a in assessments) {
+                        if (a.classModuleId == lessonId) return a;
+                      }
+                      return null;
+                    }
+                    return idx < assessments.length ? assessments[idx] : null;
+                  }
+
                   return SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
                         final lesson = lessons[index];
-                        
-                        // Video N is unlocked if N == 0 OR Assessment (N-1) is passed.
+
+                        // Module N is unlocked if N == 0, or the assessment for
+                        // module N-1 is passed (or that module has no assessment
+                        // and its video is complete).
                         bool isLocked = false;
                         if (index > 0) {
-                          if (assessments.length > index - 1) {
-                            final prevAssessment = assessments[index - 1];
-                            isLocked = !passedAssessmentIds.contains(prevAssessment.id);
+                          final prevLesson = lessons[index - 1];
+                          final prevAssessment =
+                              assessmentForModule(prevLesson.id, index - 1);
+                          if (prevAssessment != null) {
+                            isLocked =
+                                !passedAssessmentIds.contains(prevAssessment.id);
                           } else {
-                            // Fallback if no assessment exists for previous video
-                            final prevLesson = lessons[index - 1];
-                            isLocked = !completedLessonIds.contains(prevLesson.id);
+                            isLocked =
+                                !completedLessonIds.contains(prevLesson.id);
                           }
                         }
-                        
+
+                        final moduleAssessment =
+                            assessmentForModule(lesson.id, index);
+
                         final isActive = _activeLessonId == lesson.id;
 
                         return Padding(
@@ -500,7 +523,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                                           }
                                         },
                                 ),
-                                if (assessments.length > index && isEnrolled)
+                                if (moduleAssessment != null && isEnrolled)
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                                     child: SizedBox(
@@ -509,10 +532,14 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                                         onPressed: isLocked
                                             ? null
                                             : () {
-                                                context.push('/assessment-quiz', extra: assessments[index]);
+                                                context.push('/assessment-quiz', extra: moduleAssessment);
                                               },
                                         icon: const Icon(Icons.quiz_rounded, size: 18),
-                                        label: const Text('Take Assessment'),
+                                        label: Text(
+                                          passedAssessmentIds.contains(moduleAssessment.id)
+                                              ? 'Retake Assessment'
+                                              : 'Take Assessment',
+                                        ),
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: AppColors.primary,
                                           foregroundColor: Colors.white,

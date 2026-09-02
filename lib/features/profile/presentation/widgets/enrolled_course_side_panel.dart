@@ -53,38 +53,36 @@ class _EnrolledCourseSidePanelState extends State<EnrolledCourseSidePanel> {
       _loading = true;
       _error = null;
     });
-    try {
-      final client = Supabase.instance.client;
-      final results = await Future.wait([
-        client
-            .from('resources')
-            .select()
-            .eq('course_id', widget.courseId)
-            .eq('type', 'information')
-            .order('display_order'),
-        client
-            .from('resources')
-            .select()
-            .eq('course_id', widget.courseId)
-            .eq('type', 'note')
-            .order('display_order'),
-      ]);
 
-      if (!mounted) return;
-      setState(() {
-        _data = _PanelData(
-          infoResources: (results[0] as List).cast<Map<String, dynamic>>(),
-          noteResources: (results[1] as List).cast<Map<String, dynamic>>(),
-        );
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
+    // Course resources are optional — if the table/columns aren't there yet,
+    // or there are none, show empty tabs rather than blocking the whole panel
+    // (which also hosts the Assessments tab).
+    List<Map<String, dynamic>> rows = const [];
+    try {
+      final res = await Supabase.instance.client
+          .from('course_resources')
+          .select()
+          .eq('course_id', widget.courseId);
+      rows = (res as List).cast<Map<String, dynamic>>();
+    } catch (_) {
+      rows = const [];
     }
+
+    bool isNote(Map<String, dynamic> r) {
+      final tag = (r['category'] ?? r['type'] ?? r['file_type'] ?? '')
+          .toString()
+          .toLowerCase();
+      return tag.contains('note');
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _data = _PanelData(
+        infoResources: rows.where((r) => !isNote(r)).toList(),
+        noteResources: rows.where(isNote).toList(),
+      );
+      _loading = false;
+    });
   }
 
   @override

@@ -6,6 +6,7 @@ import '../../../../core/widgets/app_error.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../courses/presentation/providers/course_provider.dart';
 import '../../../assessments/providers/assessment_provider.dart';
+import '../../../../shared/models/assessment_model.dart';
 import '../widgets/enrolled_course_side_panel.dart';
 
 class MyCoursesScreen extends ConsumerStatefulWidget {
@@ -123,15 +124,28 @@ class _MyCourseCard extends ConsumerWidget {
           final courseAssessments = assessmentsAsync.value!;
           final passedIds = passedAssessmentIdsAsync.value!;
           
+          final linked = courseAssessments.any((a) => a.classModuleId != null);
+          AssessmentModel? assessmentFor(String lessonId, int idx) {
+            if (linked) {
+              for (final a in courseAssessments) {
+                if (a.classModuleId == lessonId) return a;
+              }
+              return null;
+            }
+            return idx < courseAssessments.length
+                ? courseAssessments[idx]
+                : null;
+          }
+
           int openedCount = 0;
           for (int i = 0; i < courseLessons.length; i++) {
             bool isLocked = false;
             if (i > 0) {
-              if (courseAssessments.length > i - 1) {
-                final prevAssessment = courseAssessments[i - 1];
+              final prevLesson = courseLessons[i - 1];
+              final prevAssessment = assessmentFor(prevLesson.id, i - 1);
+              if (prevAssessment != null) {
                 isLocked = !passedIds.contains(prevAssessment.id);
               } else {
-                final prevLesson = courseLessons[i - 1];
                 isLocked = !completedIds.contains(prevLesson.id);
               }
             }

@@ -12,6 +12,7 @@ import '../../../courses/presentation/providers/popular_courses_provider.dart';
 import '../../../courses/data/popular_course.dart';
 import '../../../../shared/models/enrollment_model.dart';
 import '../../../assessments/providers/assessment_provider.dart';
+import '../../../../shared/models/assessment_model.dart';
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -360,15 +361,27 @@ class _ContinueLearningCard extends ConsumerWidget {
               final courseAssessments = assessmentsAsync.value!;
               final passedIds = passedAssessmentIdsAsync.value!;
               
+              final linked =
+                  courseAssessments.any((a) => a.classModuleId != null);
               int openedCount = 0;
               for (int i = 0; i < courseLessons.length; i++) {
                 bool isLocked = false;
                 if (i > 0) {
-                  if (courseAssessments.length > i - 1) {
-                    final prevAssessment = courseAssessments[i - 1];
+                  final prevLesson = courseLessons[i - 1];
+                  AssessmentModel? prevAssessment;
+                  if (linked) {
+                    for (final a in courseAssessments) {
+                      if (a.classModuleId == prevLesson.id) {
+                        prevAssessment = a;
+                        break;
+                      }
+                    }
+                  } else if (courseAssessments.length > i - 1) {
+                    prevAssessment = courseAssessments[i - 1];
+                  }
+                  if (prevAssessment != null) {
                     isLocked = !passedIds.contains(prevAssessment.id);
                   } else {
-                    final prevLesson = courseLessons[i - 1];
                     isLocked = !completedIds.contains(prevLesson.id);
                   }
                 }

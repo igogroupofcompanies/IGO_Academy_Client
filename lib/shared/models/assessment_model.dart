@@ -136,6 +136,10 @@ class AssessmentQuestion {
 class AssessmentModel {
   final String id;
   final String courseId;
+
+  /// The class module (lesson) this assessment belongs to, when the LMS sync
+  /// provides it. Null = not linked → the app falls back to pairing by order.
+  final String? classModuleId;
   final String title;
   final List<AssessmentQuestion> questions;
   final int maxScore;
@@ -146,6 +150,7 @@ class AssessmentModel {
   const AssessmentModel({
     required this.id,
     required this.courseId,
+    this.classModuleId,
     required this.title,
     required this.questions,
     this.maxScore = 100,
@@ -172,6 +177,7 @@ class AssessmentModel {
     return AssessmentModel(
       id: json['id'] as String,
       courseId: json['course_id'] as String,
+      classModuleId: (json['class_module_id'] ?? json['module_id']) as String?,
       title: json['title'] as String,
       questions: questions,
       maxScore: json['max_score'] as int? ?? 100,
