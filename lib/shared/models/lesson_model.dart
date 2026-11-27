@@ -1,5 +1,28 @@
 enum LessonType { video, pdf, text, quiz }
 
+/// Returns a new list ordered by `orderIndex` ascending, then `createdAt`
+/// ascending (rows without a timestamp last), then id for a stable result.
+/// Every screen that numbers modules ("Module N"), pairs assessments or
+/// computes lock state must use the list returned by this function.
+List<LessonModel> sortLessons(Iterable<LessonModel> lessons) {
+  final sorted = lessons.toList();
+  sorted.sort((a, b) {
+    final byOrder = a.orderIndex.compareTo(b.orderIndex);
+    if (byOrder != 0) return byOrder;
+    final ac = a.createdAt, bc = b.createdAt;
+    if (ac != null && bc != null) {
+      final byCreated = ac.compareTo(bc);
+      if (byCreated != 0) return byCreated;
+    } else if (ac != null) {
+      return -1;
+    } else if (bc != null) {
+      return 1;
+    }
+    return a.id.compareTo(b.id);
+  });
+  return sorted;
+}
+
 class LessonModel {
   final String id;
   final String courseId;

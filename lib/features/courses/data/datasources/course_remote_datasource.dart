@@ -83,8 +83,11 @@ class CourseRemoteDataSourceImpl implements CourseRemoteDataSource {
         .select()
         .eq('course_id', courseId)
         .eq('is_published', true)
-        .order('order_index');
-    return (response as List).map((e) => LessonModel.fromJson(e)).toList();
+        .order('order_index', ascending: true)
+        .order('created_at', ascending: true);
+    // Re-sort in Dart so the order never depends on the server/cached copy.
+    return sortLessons(
+        (response as List).map((e) => LessonModel.fromJson(e)));
   }
 
   @override
